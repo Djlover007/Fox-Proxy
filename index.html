@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fox Proxy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one-screen app shell. Header, scrolling main area, bottom navigation. Sheets slide up from the bottom. */
+:root{
+  --bg:#f7f5f2; --surface:#ffffff; --surface2:#efebe6; --fg:#17130f; --muted:#6f685f; --line:#e6e0d9;
+  --accent:#e8640c; --accent-ink:#ffffff; --accent-soft:#fde6d4;
+  --green:#14a37f; --green-soft:#d9f2ea; --brand:#111114; --good:#178a5a; --good-soft:#dcf3e6; --bad:#d0342c; --bad-soft:#fbe3e1;
+  --shadow:rgba(40,24,10,.14);
+  --font-display:'Bricolage Grotesque','Figtree',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-body:'Figtree',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c0c0f;--surface:#18181d;--surface2:#232329;--fg:#f4f4f6;--muted:#a4a4ae;--line:#2b2b32;
+    --accent:#ff7a1a;--accent-ink:#1b0c02;--accent-soft:rgba(255,122,26,.16);
+    --green:#2cc79c;--green-soft:rgba(44,199,156,.15);--good:#4cd08f;--good-soft:rgba(76,208,143,.14);--bad:#ff6f61;--bad-soft:rgba(255,111,97,.14);
+    --shadow:rgba(0,0,0,.55);color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0c0c0f;--surface:#18181d;--surface2:#232329;--fg:#f4f4f6;--muted:#a4a4ae;--line:#2b2b32;
+  --accent:#ff7a1a;--accent-ink:#1b0c02;--accent-soft:rgba(255,122,26,.16);
+  --green:#2cc79c;--green-soft:rgba(44,199,156,.15);--good:#4cd08f;--good-soft:rgba(76,208,143,.14);--bad:#ff6f61;--bad-soft:rgba(255,111,97,.14);
+  --shadow:rgba(0,0,0,.55);color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--fg);font:400 16px/1.45 var(--font-body);
+  padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* Kopf */
+.head{display:flex;align-items:center;gap:10px;padding:12px 16px 6px;flex:none}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--brand);display:grid;place-items:center;flex:none}
+.logo svg{width:30px;height:30px}
+.brand{flex:1;min-width:0;display:flex;flex-direction:column}
+.brand b{font:800 25px/1.05 var(--font-display);letter-spacing:-.02em}
+.brand small{font-size:12px;color:var(--muted);letter-spacing:.04em;margin-top:2px}
+.brand small span{color:var(--accent);font-weight:700}
+.ib{width:44px;height:44px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;color:var(--fg)}
+.ib:active{background:var(--surface2)}
+
+main{flex:1;min-height:0;overflow-y:auto;padding:6px 16px 24px;-webkit-overflow-scrolling:touch}
+.view{display:flex;flex-direction:column;gap:14px;max-width:680px;margin:0 auto}
+h2{font:700 22px/1.2 var(--font-display);margin:6px 0 0;letter-spacing:-.01em;text-wrap:balance}
+.hint{color:var(--muted);font-size:14px;margin:0}
+.lbl{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px}
+
+/* Bausteine */
+.box{background:var(--surface);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 0 var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:0;border-radius:14px;padding:12px 16px;font-weight:700;font-size:15px;background:var(--surface2);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:46px}
+.btn.pri{background:var(--accent);color:var(--accent-ink)}
+.btn.grn{background:var(--green);color:#fff}
+.btn.sm{min-height:38px;padding:7px 12px;font-size:14px;border-radius:12px}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.5}
+.btn svg.i{width:18px;height:18px}
+select,input[type=text],input[type=password],textarea{width:100%;border:0;border-radius:12px;background:var(--surface2);padding:12px 14px;color:var(--fg)}
+select{height:46px;padding:0 12px;font-weight:600}
+textarea{min-height:84px;resize:none;font-size:18px;line-height:1.4}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{white-space:nowrap;flex:none;border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;font-weight:600;font-size:14px}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px}
+.chips.scroll::-webkit-scrollbar{display:none}
+.chip.add{border-style:dashed;color:var(--muted)}
+
+.prog{height:8px;border-radius:4px;background:var(--surface2);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.empty{text-align:center;color:var(--muted);padding:28px 16px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.empty svg{width:64px;height:64px}
+
+/* Navigation unten */
+.bnav{flex:none;display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+.bnav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:12px;font-weight:600;color:var(--muted)}
+.bnav button .pill{width:56px;height:30px;border-radius:15px;display:grid;place-items:center}
+.bnav button[aria-current="page"]{color:var(--fg)}
+.bnav button[aria-current="page"] .pill{background:var(--accent-soft);color:var(--accent)}
+.bnav .badge{position:absolute;margin:-16px 0 0 24px;min-width:18px;height:18px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 5px}
+
+/* Blatt von unten */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.open{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--bg);border-radius:24px 24px 0 0;max-height:88%;overflow-y:auto;padding:10px 18px calc(22px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column;gap:12px}
+.sheet.open{transform:none}
+.sheet .grip{width:40px;height:5px;border-radius:3px;background:var(--line);align-self:center;margin-bottom:4px}
+.sheet h3{font:700 21px/1.2 var(--font-display);margin:0}
+.srow{background:var(--surface);border-radius:16px;padding:13px 14px;display:flex;flex-direction:column;gap:8px}
+.srow.line{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.srow small{color:var(--muted);font-size:13.5px}
+.sw{appearance:none;width:50px;height:30px;border-radius:15px;background:var(--line);position:relative;flex:none;transition:background .2s}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw:checked{background:var(--green)}
+.sw:checked::after{transform:translateX(20px)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+
+.toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:60;background:var(--fg);color:var(--bg);padding:13px 16px;border-radius:14px;font-size:15px;box-shadow:0 8px 24px var(--shadow);opacity:0;transform:translateY(10px);transition:opacity .2s,transform .2s;pointer-events:none;max-width:560px;margin:0 auto}
+.toast.on{opacity:1;transform:none}
+.spin{display:inline-block;width:18px;height:18px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);transition:opacity .45s ease,visibility 0s .45s}
+#splash.hide{opacity:0;visibility:hidden}
+#splash .sp-logo{width:104px;height:104px;border-radius:30px;display:grid;place-items:center;background:var(--brand);box-shadow:0 14px 34px var(--shadow);animation:spPop .6s cubic-bezier(.2,.9,.3,1.3) both}
+#splash .sp-logo svg{width:74px;height:74px}
+#splash b{font:800 32px/1.1 var(--font-display);letter-spacing:-.02em;margin-top:8px;animation:spUp .5s .15s ease both}
+#splash small{font-size:14px;color:var(--muted);letter-spacing:.06em;animation:spUp .5s .3s ease both}
+#splash small span{color:var(--accent);font-weight:700}
+@keyframes spPop{from{transform:scale(.6);opacity:0}}
+@keyframes spUp{from{transform:translateY(10px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Fox Proxy */
+.logo,#splash .sp-logo{box-shadow:inset 0 0 0 1px var(--line)}
+.mono,textarea.mono{font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace}
+textarea.mono{font-size:14px;min-height:150px;line-height:1.5;white-space:pre;overflow-x:auto}
+.cnt{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--muted)}
+.cnt b{color:var(--fg)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stats div{background:var(--surface2);border-radius:14px;padding:10px 4px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
+.stats b{display:block;font:800 20px/1.15 var(--font-display);color:var(--fg)}
+.stats .g b{color:var(--good)} .stats .r b{color:var(--bad)}
+.ipline{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.ipline b{color:var(--fg);font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600}
+.pc{width:100%;border:0;text-align:left;background:var(--surface);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 1px 0 var(--line)}
+.pc:active{background:var(--surface2)}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--line)}
+.dot.ok{background:var(--good);box-shadow:0 0 0 4px var(--good-soft)}
+.dot.bad{background:var(--bad);box-shadow:0 0 0 4px var(--bad-soft)}
+.dot.run{background:var(--accent);animation:pl 1s ease-in-out infinite}
+@keyframes pl{50%{opacity:.3}}
+.pc .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pc .tx b{font:600 15px/1.25 ui-monospace,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc .tx small{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tags{display:flex;gap:5px;flex-wrap:wrap}
+.tag{font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 7px;border-radius:6px;background:var(--surface2);color:var(--muted);text-transform:uppercase}
+.tag.g{background:var(--good-soft);color:var(--good)}
+.tag.o{background:var(--accent-soft);color:var(--accent)}
+.tag.r{background:var(--bad-soft);color:var(--bad)}
+.ms{font:800 16px/1 var(--font-display);text-align:right;flex:none;min-width:58px}
+.ms small{display:block;font:600 11px/1.4 var(--font-body);color:var(--muted)}
+.ms.good{color:var(--good)} .ms.mid{color:#d99a00} .ms.slow{color:var(--bad)}
+.list{display:flex;flex-direction:column;gap:8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:14.5px}
+.kv span{color:var(--muted)}
+.kv b{font-weight:600;overflow-wrap:anywhere;text-align:right}
+.tools{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.selrow{display:flex;gap:8px}
+.selrow select{flex:1;min-width:0}
+.sl{display:flex;justify-content:space-between;align-items:baseline}
+.sl b{font-weight:700}
+.sl span{font:800 18px var(--font-display);color:var(--accent)}
+.note{background:var(--accent-soft);border-radius:14px;padding:11px 13px;font-size:13.5px;line-height:1.45}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="fox" viewBox="0 0 112 108">
+      <polygon fill="#F57C1F" points="12,10 38,30 62,30 88,10 93,50 50,93 7,50"/><polygon fill="#FFF1DC" points="7,50 38,60 50,93"/><polygon fill="#FFF1DC" points="93,50 62,60 50,93"/><polygon fill="#D65C0C" points="17,19 31,31 18,42"/><polygon fill="#D65C0C" points="83,19 69,31 82,42"/><polygon fill="#2A1608" points="30,47 42,52 31,54"/><polygon fill="#2A1608" points="70,47 58,52 69,54"/><polygon fill="#2A1608" points="43,81 57,81 50,93"/>
+      <circle cx="83" cy="83" r="21" fill="#fff"/><circle cx="83" cy="83" r="18" fill="#F57C1F"/><path d="M74 84l6 6 12-14" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  </defs>
+</svg>
+
+<div id="splash" aria-hidden="true"><div class="sp-logo"><svg viewBox="0 0 112 108"><use href="#fox"/></svg></div><b>Fox Proxy</b><small>Design by <span>Mr.Fox</span></small></div>
+
+<header class="head">
+  <div class="logo"><svg viewBox="0 0 112 108" aria-hidden="true"><use href="#fox"/></svg></div>
+  <div class="brand"><b>Fox Proxy</b><small>Proxys <span>testen</span></small></div>
+  <button class="ib" data-act="settings" aria-label="Einstellungen"><svg class="i"><use href="#i-gear"/></svg></button>
+</header>
+
+<main id="main"></main>
+
+<nav class="bnav" id="bnav" aria-label="Navigation">
+  <button data-tab="test" aria-current="page"><span class="pill"><svg class="i"><use href="#i-bolt"/></svg></span>Testen</button>
+  <button data-tab="res"><span class="pill"><svg class="i"><use href="#i-list"/></svg></span>Ergebnisse<span class="badge" id="bdg" hidden></span></button>
+  <button data-tab="fav"><span class="pill"><svg class="i"><use href="#i-star"/></svg></span>Gemerkt</button>
+</nav>
+
+<input type="file" id="fileIn" accept=".txt,.csv,.list,text/plain" hidden>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* ================= Grundlagen ================= */
+var REPO='__REPO__';
+function $(s,r){return (r||document).querySelector(s);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function ic(n){return '<svg class="i"><use href="#i-'+n+'"/></svg>';}
+function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var tT;function toast(m,ms){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tT);tT=setTimeout(function(){t.classList.remove('on');},ms||3800);}
+function isNative(){try{return !!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());}catch(e){return false;}}
+function plug(name){
+  if(!isNative())return null;
+  try{return (Capacitor.Plugins&&Capacitor.Plugins[name])||Capacitor.registerPlugin(name);}catch(e){return null;}
+}
+async function fetchT(url,opt,ms){
+  var ctl=new AbortController(),t=setTimeout(function(){ctl.abort();},ms||15000);
+  try{return await fetch(url,Object.assign({signal:ctl.signal},opt||{}));}finally{clearTimeout(t);}
+}
+function errText(e){return String((e&&e.message)||e||'Unbekannter Fehler');}
+function mb(b){if(!b)return '';return b<1048576?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toFixed(1).replace('.',',')+' MB';}
+function num(n){return Number(n||0).toLocaleString('de-DE');}
+
+var set=Object.assign({type:'auto',timeout:8,par:30,anon:true,https:true,target:'',fmt:'plain',autoUpd:true},load('fp-set',{}));
+function saveSet(){save('fp-set',set);}
+var P=plug('Proxy');
+var tab=load('fp-tab','test'); if(['test','res','fav'].indexOf(tab)<0)tab='test';
+var inText=load('fp-in','');
+var list=load('fp-res',[]), favs=load('fp-favs',[]);
+list.concat(favs).forEach(function(x){if(x.st==='run')x.st='wait';});
+var myIp=load('fp-ip','');
+var run=null; // {items, done, ok, bad, t0}
+var flt={st:'all',sort:'ping',cc:'',https:false,anon:false}, shown=150;
+
+/* ================= Proxys erkennen ================= */
+var TYPES={http:'http',https:'http',socks:'socks5',socks5:'socks5',socks5h:'socks5',socks4:'socks4',socks4a:'socks4'};
+var TNAME={auto:'Auto',http:'HTTP',socks4:'SOCKS4',socks5:'SOCKS5'};
+function keyOf(p){return p.host.toLowerCase()+':'+p.port+(p.user?'@'+p.user:'');}
+function parse(text,defType){
+  var out=[],seen={};
+  String(text||'').split(/\r?\n/).forEach(function(line){
+    line=line.trim();if(!line||/^[#;\/]/.test(line))return;
+    var m=line.match(/^(?:([a-z0-9]+):\/\/)?(?:([^:@\s\/]+):([^@\s]*)@)?(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.\-]*)[:\s,;\t]+(\d{1,5})(?::([^:\s,;]+):([^\s,;]+))?/i);
+    if(!m){var f=line.match(/(\d{1,3}(?:\.\d{1,3}){3})[:\s,;\t]+(\d{2,5})/);if(!f)return;m=[f[0],'','','',f[1],f[2]];}
+    var port=+m[5];if(!port||port>65535)return;
+    var host=m[4].replace(/^\[|\]$/g,'');
+    if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)&&!/:/.test(host)&&!/\.[a-z]{2,}$/i.test(host))return;
+    var t=TYPES[(m[1]||'').toLowerCase()];
+    if(!t){var w=line.toLowerCase().match(/\b(socks5|socks4|https?)\b/);t=w?TYPES[w[1]]:defType;}
+    var p={type:t||'auto',host:host,port:port,user:m[2]||m[6]||'',pass:m[2]?(m[3]||''):(m[7]||''),st:'wait',r:null};
+    var k=keyOf(p);if(seen[k])return;seen[k]=1;out.push(p);
+  });
+  return out;
+}
+function fmt(p,how){
+  how=how||set.fmt;
+  var t=(p.r&&p.r.type)||(p.type!=='auto'?p.type:'http');
+  var h=/:/.test(p.host)?'['+p.host+']':p.host;
+  if(how==='url')return t+'://'+(p.user?encodeURIComponent(p.user)+':'+encodeURIComponent(p.pass)+'@':'')+h+':'+p.port;
+  return h+':'+p.port+(p.user?':'+p.user+':'+p.pass:'');
+}
+function flag(cc){if(!/^[A-Z]{2}$/.test(cc||''))return '';return String.fromCodePoint(127397+cc.charCodeAt(0),127397+cc.charCodeAt(1));}
+
+/* ================= Test ================= */
+async function getMyIp(force){
+  if(myIp&&!force)return myIp;
+  try{
+    if(P){var r=await P.myIp();myIp=r.ip||'';}
+    else{var j=await (await fetchT('https://api.ipify.org/?format=json',{},8000)).json();myIp=j.ip||'';}
+    save('fp-ip',myIp);
+  }catch(e){}
+  return myIp;
+}
+async function startRun(items,label){
+  if(run){toast('Es läuft schon ein Test.');return;}
+  if(!items.length){toast('Keine Proxys zum Testen.');return;}
+  if(!P){toast('Testen geht nur in der App auf dem Handy.');return;}
+  items.forEach(function(x){x.st='wait';x.r=null;});
+  run={items:items,done:0,ok:0,bad:0,t0:Date.now(),label:label||''};
+  render();
+  await getMyIp(true);
+  var idx=0, par=Math.max(1,Math.min(100,set.par|0));
+  async function worker(){
+    while(run&&idx<items.length){
+      var x=items[idx++];x.st='run';
+      var r;
+      try{r=await P.test({id:keyOf(x),type:x.type,host:x.host,port:x.port,user:x.user||'',pass:x.pass||'',timeout:set.timeout*1000,realIp:myIp,anon:set.anon,https:set.https,target:(set.target||'').trim()});}
+      catch(e){r={ok:false,error:errText(e)};}
+      if(!run){x.st='wait';break;}
+      x.r=r;x.st=r.ok?'ok':'bad';x.t=Date.now();
+      run.done++;if(r.ok)run.ok++;else run.bad++;
+      syncFav(x);tick();
+    }
+  }
+  var ws=[];for(var i=0;i<par;i++)ws.push(worker());
+  await Promise.all(ws);
+  var fin=run;run=null;
+  items.forEach(function(x){if(x.st==='run')x.st='wait';});
+  persist();render();
+  if(fin)toast('Fertig: '+fin.ok+' von '+fin.done+' funktionieren.',5000);
+}
+function stopRun(){
+  if(!run)return;run=null;
+  if(P)P.stop().catch(function(){});
+  persist();render();toast('Test gestoppt.');
+}
+function syncFav(x){var k=keyOf(x);favs.forEach(function(f){if(f!==x&&keyOf(f)===k){f.r=x.r;f.st=x.st;f.t=x.t;}});}
+function persist(){save('fp-res',list.slice(0,5000));save('fp-favs',favs);}
+var tickT=0;
+function tick(){
+  if(tickT)return;
+  tickT=setTimeout(function(){tickT=0;
+    if(tab==='test')updProg();else render();
+    badge();
+  },350);
+}
+function updProg(){
+  if(!run)return;
+  var n=run.items.length,p=Math.round(run.done/n*100);
+  var a=$('#pgTxt'),b=$('#pgBar'),c=$('#pgSt');
+  if(a)a.textContent='Teste … '+run.done+' von '+n+' ('+p+' %)';
+  if(b)b.style.width=p+'%';
+  if(c)c.innerHTML=statBoxes(run.items);
+}
+
+/* ================= Anzeige ================= */
+function go(t){tab=t;save('fp-tab',t);Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(b){if(b.dataset.tab===t)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});shown=150;render();$('#main').scrollTop=0;}
+function badge(){var n=list.filter(function(x){return x.st==='ok';}).length,b=$('#bdg');b.hidden=!n;b.textContent=n>999?'999+':n;}
+function render(){
+  if(tab==='test')renderTest();else if(tab==='res')renderRes();else renderFav();
+  badge();
+}
+function counts(items){
+  var c={all:items.length,ok:0,bad:0,wait:0,ms:0};
+  items.forEach(function(x){if(x.st==='ok'){c.ok++;c.ms+=(x.r&&x.r.ms)||0;}else if(x.st==='bad')c.bad++;else c.wait++;});
+  c.avg=c.ok?Math.round(c.ms/c.ok):0;return c;
+}
+function statBoxes(items){
+  var c=counts(items);
+  return '<div><b>'+num(c.all)+'</b>Gesamt</div><div class="g"><b>'+num(c.ok)+'</b>Gehen</div><div class="r"><b>'+num(c.bad)+'</b>Tot</div><div><b>'+(c.avg?num(c.avg):'–')+'</b>Ø ms</div>';
+}
+function renderTest(){
+  var parsed=parse(inText,set.type);
+  var h='<div class="view">';
+  h+='<div class="box"><h2>Proxys testen</h2><p class="hint">Ein Proxy pro Zeile. Geht z. B. <span class="mono">1.2.3.4:8080</span>, <span class="mono">socks5://name:passwort@host:1080</span> oder <span class="mono">host:port:name:passwort</span>.</p>'+
+    '<textarea id="inp" class="mono" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="1.2.3.4:8080&#10;socks5://5.6.7.8:1080"'+(run?' disabled':'')+'>'+esc(inText)+'</textarea>'+
+    '<div class="cnt"><span><b id="pcount">'+num(parsed.length)+'</b> Proxys erkannt</span><span>'+(inText?'<button class="btn sm" data-act="clear">'+ic('trash')+'Leeren</button>':'')+'</span></div>'+
+    '<div class="tools"><button class="btn sm" data-act="paste">'+ic('paste')+'Einfügen</button><button class="btn sm" data-act="file">'+ic('file')+'Aus Datei</button>'+
+    '<button class="btn sm" data-act="urlsheet">'+ic('link')+'Aus Link</button><button class="btn sm" data-act="takefav">'+ic('star')+'Gemerkte</button></div>'+
+    '<p class="lbl" style="margin:4px 0 0">Typ, wenn in der Zeile keiner steht</p><div class="chips">'+
+    ['auto','http','socks4','socks5'].map(function(k){return '<button class="chip" data-act="type" data-k="'+k+'" aria-pressed="'+(set.type===k)+'">'+TNAME[k]+'</button>';}).join('')+'</div>'+
+    '<small class="hint">Auto probiert HTTP, dann SOCKS5, dann SOCKS4. Das dauert bei toten Proxys nicht länger, nur bei kaputten.</small></div>';
+  if(run){
+    var n=run.items.length,p=Math.round(run.done/n*100);
+    h+='<div class="box"><b id="pgTxt">Teste … '+run.done+' von '+n+' ('+p+' %)</b><div class="prog"><i id="pgBar" style="width:'+p+'%"></i></div>'+
+      '<div class="stats" id="pgSt">'+statBoxes(run.items)+'</div>'+
+      '<div class="row"><button class="btn wide" data-act="stop" style="flex:1">'+ic('stop')+'Stopp</button><button class="btn pri" data-act="go" data-k="res" style="flex:1">'+ic('list')+'Live ansehen</button></div></div>';
+  }else{
+    h+='<button class="btn pri wide" data-act="start"'+(parsed.length?'':' disabled')+'>'+ic('play')+(parsed.length?num(parsed.length)+' Proxys testen':'Proxys testen')+'</button>';
+    if(list.length){
+      h+='<div class="box"><p class="lbl" style="margin:0">Letzter Test</p><div class="stats">'+statBoxes(list)+'</div><button class="btn wide" data-act="go" data-k="res">'+ic('list')+'Ergebnisse ansehen</button></div>';
+    }
+  }
+  h+='<div class="srow line"><div class="ipline">'+ic('globe')+'<span>Deine echte IP: <b>'+(myIp?esc(myIp):'unbekannt')+'</b></span></div><button class="btn sm" data-act="myip">Prüfen</button></div>';
+  h+='<div class="srow"><small>Getestet wird: erreichbar? · Antwortzeit · Ausgangs-IP und Land · Anonymität · HTTPS'+(set.target?' · deine Test-Seite':'')+'. Zeitlimit '+set.timeout+' s, '+set.par+' gleichzeitig (ändern in den Einstellungen).</small></div>';
+  $('#main').innerHTML=h+'</div>';
+}
+function msCls(ms){return ms<600?'good':ms<1800?'mid':'slow';}
+var ANAME={elite:'Elite',anonym:'Anonym',transparent:'Durchsichtig'};
+function card(x,i,src){
+  var r=x.r||{},sub,tags='',right='';
+  if(x.st==='ok'){
+    sub=(flag(r.cc)?flag(r.cc)+' ':'')+(r.country||'Land unbekannt')+(r.city?' · '+r.city:'')+(r.isp?' · '+r.isp:'');
+    tags+='<span class="tag o">'+(TNAME[r.type]||r.type||'')+'</span>';
+    if(r.anon)tags+='<span class="tag '+(r.anon==='transparent'?'r':'g')+'">'+ANAME[r.anon]+'</span>';
+    if(r.https===true)tags+='<span class="tag g">HTTPS</span>';else if(r.https===false)tags+='<span class="tag">kein HTTPS</span>';
+    if(r.target)tags+='<span class="tag '+(r.target.code>=200&&r.target.code<400?'g':'r')+'">Seite '+(r.target.code||'✗')+'</span>';
+    right='<div class="ms '+msCls(r.ms)+'">'+num(r.ms)+'<small>ms</small></div>';
+  }else if(x.st==='bad'){
+    sub=r.error||'Geht nicht';
+    if(x.type!=='auto')tags='<span class="tag">'+TNAME[x.type]+'</span>';
+  }else if(x.st==='run'){sub='Wird getestet …';}
+  else{sub='Noch nicht getestet'+(x.type!=='auto'?' · '+TNAME[x.type]:'');}
+  return '<button class="pc" data-act="open" data-l="'+src+'" data-i="'+i+'"><span class="dot '+x.st+'"></span><div class="tx"><b>'+esc(x.host+':'+x.port)+(x.user?' 🔒':'')+'</b><small>'+esc(sub)+'</small>'+(tags?'<div class="tags">'+tags+'</div>':'')+'</div>'+right+'</button>';
+}
+function filtered(){
+  var a=list.map(function(x,i){return {x:x,i:i};}).filter(function(o){
+    var x=o.x,r=x.r||{};
+    if(flt.st==='ok'&&x.st!=='ok')return false;
+    if(flt.st==='bad'&&x.st!=='bad')return false;
+    if(flt.st==='wait'&&(x.st==='ok'||x.st==='bad'))return false;
+    if(flt.cc&&r.cc!==flt.cc)return false;
+    if(flt.https&&r.https!==true)return false;
+    if(flt.anon&&!(r.anon==='elite'||r.anon==='anonym'))return false;
+    return true;
+  });
+  if(flt.sort==='ping')a.sort(function(p,q){var o={ok:0,run:1,wait:2,bad:3};var d=o[p.x.st]-o[q.x.st];if(d)return d;return ((p.x.r&&p.x.r.ms)||1e9)-((q.x.r&&q.x.r.ms)||1e9);});
+  else if(flt.sort==='cc')a.sort(function(p,q){return String((p.x.r&&p.x.r.country)||'~').localeCompare(String((q.x.r&&q.x.r.country)||'~'),'de');});
+  return a;
+}
+function renderRes(){
+  var h='<div class="view">';
+  if(!list.length){
+    $('#main').innerHTML=h+'<div class="empty"><svg viewBox="0 0 112 108"><use href="#fox"/></svg><b>Noch keine Ergebnisse</b><span>Füge unter „Testen“ deine Proxys ein und starte den Test.</span><button class="btn pri" data-act="go" data-k="test">'+ic('bolt')+'Zum Testen</button></div></div>';return;
+  }
+  var c=counts(list),f=filtered();
+  if(run)h+='<div class="box" style="padding:12px 14px;gap:8px"><b>Teste … '+run.done+' von '+run.items.length+'</b><div class="prog"><i style="width:'+Math.round(run.done/run.items.length*100)+'%"></i></div><button class="btn sm" data-act="stop">'+ic('stop')+'Stopp</button></div>';
+  function ch(k,t,n){return '<button class="chip" data-act="fst" data-k="'+k+'" aria-pressed="'+(flt.st===k)+'">'+t+' '+num(n)+'</button>';}
+  h+='<div class="chips scroll">'+ch('all','Alle',c.all)+ch('ok','Gehen',c.ok)+ch('bad','Tot',c.bad)+(c.wait?ch('wait','Offen',c.wait):'')+
+    '<button class="chip" data-act="ftog" data-k="https" aria-pressed="'+flt.https+'">Mit HTTPS</button><button class="chip" data-act="ftog" data-k="anon" aria-pressed="'+flt.anon+'">Anonym</button></div>';
+  var ccs={};list.forEach(function(x){var r=x.r;if(r&&r.cc)ccs[r.cc]=(ccs[r.cc]||0)+1;});
+  var ccl=Object.keys(ccs).sort(function(a,b){return ccs[b]-ccs[a];});
+  h+='<div class="selrow"><select id="fsort" aria-label="Sortieren"><option value="ping"'+(flt.sort==='ping'?' selected':'')+'>Schnellste</option><option value="in"'+(flt.sort==='in'?' selected':'')+'>Wie eingefügt</option><option value="cc"'+(flt.sort==='cc'?' selected':'')+'>Nach Land</option></select>'+
+    '<select id="fcc" aria-label="Land"><option value="">Alle Länder</option>'+ccl.map(function(k){return '<option value="'+k+'"'+(flt.cc===k?' selected':'')+'>'+flag(k)+' '+k+' ('+ccs[k]+')</option>';}).join('')+'</select></div>';
+  h+='<div class="tools"><button class="btn sm" data-act="copyf">'+ic('copy')+'Kopieren</button><button class="btn sm" data-act="savef">'+ic('save')+'Als Datei</button>'+
+    '<button class="btn sm" data-act="sharef">'+ic('share')+'Teilen</button><button class="btn sm" data-act="retest"'+(run?' disabled':'')+'>'+ic('redo')+'Neu testen</button></div>'+
+    (c.bad&&!run?'<button class="btn sm" data-act="deldead">'+ic('trash')+num(c.bad)+' tote entfernen</button>':'');
+  h+='<p class="hint">'+num(f.length)+' angezeigt'+(f.length?' · Kopieren, Datei und Teilen nehmen genau diese':'')+'</p><div class="list">';
+  f.slice(0,shown).forEach(function(o){h+=card(o.x,o.i,'res');});
+  h+='</div>';
+  if(f.length>shown)h+='<button class="btn wide" data-act="more">Mehr zeigen ('+num(f.length-shown)+' weitere)</button>';
+  $('#main').innerHTML=h+'</div>';
+}
+function renderFav(){
+  var h='<div class="view">';
+  if(!favs.length){
+    $('#main').innerHTML=h+'<div class="empty"><svg viewBox="0 0 112 108"><use href="#fox"/></svg><b>Noch nichts gemerkt</b><span>Tippe in den Ergebnissen auf einen Proxy und dann auf „Merken“. So hast du deine guten Proxys immer griffbereit.</span></div></div>';return;
+  }
+  h+='<h2>Gemerkte Proxys</h2><div class="tools"><button class="btn sm pri" data-act="favtest"'+(run?' disabled':'')+'>'+ic('redo')+'Alle testen</button><button class="btn sm" data-act="favcopy">'+ic('copy')+'Alle kopieren</button></div><div class="list">';
+  favs.forEach(function(x,i){h+=card(x,i,'fav');});
+  $('#main').innerHTML=h+'</div></div>';
+}
+function isFav(x){var k=keyOf(x);return favs.some(function(f){return keyOf(f)===k;});}
+function detail(x,src,i){
+  var r=x.r||{},rows=[];
+  function kv(a,b){rows.push('<span>'+a+'</span><b>'+b+'</b>');}
+  kv('Status',x.st==='ok'?'<span style="color:var(--good)">Funktioniert</span>':x.st==='bad'?'<span style="color:var(--bad)">Geht nicht</span>':x.st==='run'?'Wird getestet':'Noch nicht getestet');
+  if(x.st==='bad')kv('Grund',esc(r.error||'–'));
+  kv('Typ',esc(TNAME[r.type||x.type]||x.type)+(x.type==='auto'&&r.type?' (erkannt)':''));
+  if(x.user)kv('Anmeldung',esc(x.user)+' / ••••');
+  if(r.ms)kv('Antwortzeit',num(r.ms)+' ms');
+  if(r.connectMs!=null)kv('Verbindung',num(r.connectMs)+' ms');
+  if(r.ip)kv('Ausgangs-IP','<span class="mono">'+esc(r.ip)+'</span>');
+  if(r.country)kv('Land',flag(r.cc)+' '+esc(r.country)+(r.city?', '+esc(r.city):''));
+  if(r.isp)kv('Anbieter',esc(r.isp));
+  if(r.anon)kv('Anonymität',ANAME[r.anon]);
+  if(r.https!=null)kv('HTTPS',r.https?'Ja':'Nein');
+  if(r.target)kv('Test-Seite',r.target.code?('Antwort '+r.target.code+(r.target.ms?' · '+num(r.target.ms)+' ms':'')):esc(r.target.error||'Fehler'));
+  if(x.t)kv('Getestet',new Date(x.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}));
+  var ax={elite:'Die Seite sieht weder deine IP noch, dass du einen Proxy nutzt.',anonym:'Deine IP bleibt versteckt, aber die Seite merkt, dass ein Proxy dazwischen ist.',transparent:'Achtung: Die Seite sieht deine echte IP. Zum Verstecken taugt der Proxy nicht.'}[r.anon];
+  openSheet('<h3 class="mono" style="font-size:18px;overflow-wrap:anywhere">'+esc(x.host+':'+x.port)+'</h3><div class="srow"><div class="kv">'+rows.join('')+'</div></div>'+
+    (ax?'<div class="note">'+ax+'</div>':'')+
+    '<div class="tools"><button class="btn sm" data-act="copy1" data-l="'+src+'" data-i="'+i+'">'+ic('copy')+'Kopieren</button>'+
+    '<button class="btn sm" data-act="test1" data-l="'+src+'" data-i="'+i+'"'+(run?' disabled':'')+'>'+ic('redo')+'Neu testen</button>'+
+    '<button class="btn sm'+(isFav(x)?'':' pri')+'" data-act="fav1" data-l="'+src+'" data-i="'+i+'">'+ic('star')+(isFav(x)?'Gemerkt ✓':'Merken')+'</button>'+
+    '<button class="btn sm" data-act="del1" data-l="'+src+'" data-i="'+i+'"'+(run?' disabled':'')+'>'+ic('trash')+'Entfernen</button></div>'+
+    '<button class="btn wide" data-act="close">Schließen</button>');
+}
+
+/* ================= Blätter ================= */
+function openSheet(html){var s=$('#sheet');s.innerHTML='<div class="grip"></div>'+html;s.classList.add('open');$('#scrim').classList.add('open');s.scrollTop=0;}
+function closeSheet(){$('#sheet').classList.remove('open');$('#scrim').classList.remove('open');}
+$('#scrim').addEventListener('click',closeSheet);
+var appVer=null, upd=null, UPL=false;
+async function loadVer(){var U=plug('Updater');if(!U||appVer)return;try{var i=await U.info();appVer={code:Number(i.versionCode),name:String(i.versionName||'')};}catch(e){}}
+async function settingsSheet(){
+  await loadVer();
+  function fm(k,t){return '<button class="chip" data-act="setfmt" data-k="'+k+'" aria-pressed="'+(set.fmt===k)+'">'+t+'</button>';}
+  openSheet('<h3>Einstellungen</h3>'+
+    '<div class="srow"><div class="sl"><b>Zeitlimit pro Proxy</b><span id="toV">'+set.timeout+' s</span></div><input type="range" id="toR" min="2" max="30" step="1" value="'+set.timeout+'" aria-label="Zeitlimit"><small>Kürzer = schneller fertig, aber langsame Proxys gelten dann als tot.</small></div>'+
+    '<div class="srow"><div class="sl"><b>Gleichzeitig testen</b><span id="parV">'+set.par+'</span></div><input type="range" id="parR" min="1" max="100" step="1" value="'+set.par+'" aria-label="Gleichzeitig"><small>Im WLAN gehen 30 bis 60 gut. Im Mobilnetz lieber weniger.</small></div>'+
+    '<div class="srow line"><div><b>Anonymität prüfen</b><br><small>Schaut, ob der Proxy deine echte IP verrät</small></div><input type="checkbox" class="sw" id="anon"'+(set.anon?' checked':'')+' aria-label="Anonymität prüfen"></div>'+
+    '<div class="srow line"><div><b>HTTPS prüfen</b><br><small>Klappen verschlüsselte Seiten über den Proxy?</small></div><input type="checkbox" class="sw" id="https"'+(set.https?' checked':'')+' aria-label="HTTPS prüfen"></div>'+
+    '<div class="srow"><b>Eigene Test-Seite</b><input type="text" id="target" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="z. B. https://www.google.de" value="'+esc(set.target)+'"><small>Leer lassen, wenn egal. Sonst prüft Fox Proxy zusätzlich, ob genau diese Seite über den Proxy aufgeht.</small></div>'+
+    '<div class="srow"><b>Kopier-Format</b><div class="chips">'+fm('plain','ip:port')+fm('url','typ://ip:port')+'</div><small>Mit Anmeldung: ip:port:name:passwort bzw. typ://name:passwort@ip:port</small></div>'+
+    (isNative()?'<button class="srow" style="border:0;text-align:left" data-act="upd"><b>App-Update</b><small>'+(appVer?'Version '+appVer.code+' · ':'')+'Tippen zum Prüfen'+(upd?' · Neu: '+upd.ver:'')+'</small></button>'+
+    '<div class="srow line"><div><b>Updates automatisch suchen</b><br><small>Die Installation bestätigst du selbst</small></div><input type="checkbox" class="sw" id="autoUpd"'+(set.autoUpd?' checked':'')+' aria-label="Updates automatisch suchen"></div>':'')+
+    '<div class="srow"><b>Sicher bleiben</b><small>Fremde Gratis-Proxys können alles mitlesen, was nicht über HTTPS läuft, und manche verändern Seiten. Gib über solche Proxys keine Passwörter oder Bankdaten ein. Nutze nur Proxys, die dir gehören oder die du nutzen darfst.</small></div>'+
+    '<div class="srow"><b>So wird getestet</b><small>Fox Proxy verbindet sich direkt mit dem Proxy und fragt darüber ip-api.com (IP und Land), httpbin.org (Anonymität) und api.ipify.org (HTTPS) ab. Deine echte IP holt es ohne Proxy von api.ipify.org.</small></div>'+
+    '<p class="hint" style="text-align:center">Fox Proxy · Design by <b style="color:var(--accent)">Mr.Fox</b></p>');
+  $('#toR').addEventListener('input',function(e){set.timeout=+e.target.value;$('#toV').textContent=set.timeout+' s';saveSet();});
+  $('#parR').addEventListener('input',function(e){set.par=+e.target.value;$('#parV').textContent=set.par;saveSet();});
+  $('#target').addEventListener('change',function(e){var v=e.target.value.trim();if(v&&!/^https?:\/\//i.test(v))v='https://'+v;set.target=v;e.target.value=v;saveSet();});
+  ['anon','https','autoUpd'].forEach(function(k){var el=$('#'+k);if(el)el.addEventListener('change',function(e){set[k]=e.target.checked;saveSet();});});
+}
+function urlSheet(){
+  openSheet('<h3>Liste aus Link laden</h3><input type="text" id="lurl" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://… (Textdatei mit Proxys)" value="'+esc(load('fp-lurl',''))+'">'+
+    '<small class="hint">Die Seite muss eine einfache Textliste liefern, ein Proxy pro Zeile. Die Proxys kommen zu denen im Feld dazu.</small>'+
+    '<button class="btn pri wide" data-act="urlload">Laden</button><button class="btn wide" data-act="close">Abbrechen</button>');
+}
+function addText(t){
+  var before=parse(inText,set.type).length;
+  inText=(inText.trim()?inText.replace(/\s+$/,'')+'\n':'')+String(t||'').trim();
+  save('fp-in',inText);
+  var after=parse(inText,set.type).length;
+  render();toast((after-before)+' neue Proxys dazu.');
+}
+
+/* ================= App-Update über GitHub ================= */
+async function checkUpdate(manual){
+  var U=plug('Updater');if(!U)return;
+  await loadVer();
+  if(REPO.indexOf('__')===0){if(manual)toast('Diese Version kennt ihr GitHub-Repository nicht.');return;}
+  if(manual)toast('Suche nach Updates …');
+  try{
+    var r=await fetchT('https://api.github.com/repos/'+REPO+'/releases/latest',{headers:{'Accept':'application/vnd.github+json'}},12000);
+    if(!r.ok)throw new Error('GitHub '+r.status);
+    var j=await r.json(),m=String(j.tag_name||'').match(/(\d+)\s*$/),ver=m?parseInt(m[1],10):0;
+    var asset=(j.assets||[]).filter(function(a){return /\.apk$/i.test(a.name);})[0];
+    if(!asset)throw new Error('keine APK im Release');
+    if(appVer&&ver>appVer.code){
+      upd={ver:ver,url:asset.browser_download_url,size:asset.size,done:false,notes:String(j.body||'').split(/\r?\n/).map(function(l){return l.replace(/^[\s*•-]+/,'').trim();}).filter(function(l){return l&&!/^(co-authored-by|claude-session)/i.test(l)&&!/^https?:/.test(l);})};
+      updateSheet();
+    }else if(manual)toast('Du hast die neueste Version ('+(appVer?appVer.code:'?')+').');
+  }catch(e){if(manual)toast('Update-Prüfung fehlgeschlagen: '+errText(e).slice(0,100));}
+}
+function updateSheet(){
+  var s=upd.size?' · '+mb(upd.size):'';
+  openSheet('<h3>Neues Update bereit</h3><div class="srow"><b>Version '+upd.ver+'</b><small>Installiert: '+(appVer?appVer.code:'?')+s+'</small></div>'+
+    '<div class="srow"><b>Was ist neu</b>'+(upd.notes.length?'<ul style="margin:0;padding-left:20px">'+upd.notes.slice(0,12).map(function(l){return '<li>'+esc(l)+'</li>';}).join('')+'</ul>':'<small>Kleine Verbesserungen und Fehlerbehebungen</small>')+'</div>'+
+    '<button class="btn pri wide" data-act="updgo">Jetzt aktualisieren</button><button class="btn wide" data-act="close">Später</button>');
+}
+async function doUpdate(){
+  var U=plug('Updater');if(!U||!upd)return;
+  if(!UPL){UPL=true;
+    try{U.addListener('progress',function(e){var a=$('#updP'),b=$('#updB'),p=(e&&e.percent)||0;if(a)a.textContent='Lade … '+p+' %';if(b)b.style.width=p+'%';});}catch(x){}
+    try{U.addListener('installResult',function(e){var st=e&&e.status,m=String((e&&e.message)||'');if(st===0)return;if(st===3){toast('Installation abgebrochen.');return;}
+      var t=(st===7||st===5||/INCOMPATIBLE|signature|CONFLICT/i.test(m))?'Die Signatur passt nicht zur installierten App. Deinstalliere Fox Proxy einmal und installiere die neueste Version von GitHub von Hand.':st===6?'Auf dem Handy ist zu wenig Speicher frei.':'Android hat die Installation abgelehnt.';
+      openSheet('<h3>Installation fehlgeschlagen</h3><div class="srow"><small style="color:var(--fg)">'+esc(t)+'</small><small>Technisch: '+esc(m.slice(0,160)||('Code '+st))+'</small></div><button class="btn wide" data-act="close">OK</button>');});}catch(x){}
+  }
+  try{
+    if(!upd.done){
+      openSheet('<h3>Update wird geladen</h3><div class="srow"><b id="updP">Lade … 0 %</b><div class="prog"><i id="updB" style="width:0"></i></div></div>');
+      await U.download({url:upd.url});upd.done=true;
+    }
+    closeSheet();await U.install();
+  }catch(e){var m=errText(e);closeSheet();
+    if(/permission/i.test(m))toast('Erlaube Fox Proxy in den Einstellungen „Apps installieren“ und tippe danach nochmal auf App-Update.',6000);
+    else toast('Update fehlgeschlagen: '+m.slice(0,200),6000);}
+}
+
+/* ================= Eingaben ================= */
+async function copyText(t,msg){
+  try{if(P)await P.copy({text:t});else await navigator.clipboard.writeText(t);toast(msg||'Kopiert.');}catch(e){toast('Kopieren ging nicht.');}
+}
+function stamp(){var d=new Date(),p=function(n){return (n<10?'0':'')+n;};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+'-'+p(d.getMinutes());}
+function curItems(){return filtered().map(function(o){return o.x;});}
+function pick(l,i){return (l==='fav'?favs:list)[i];}
+document.addEventListener('input',function(e){
+  if(e.target.id==='inp'){inText=e.target.value;save('fp-in',inText);var c=$('#pcount');var n=parse(inText,set.type).length;if(c)c.textContent=num(n);
+    var b=document.querySelector('[data-act="start"]');if(b){b.disabled=!n;b.innerHTML=ic('play')+(n?num(n)+' Proxys testen':'Proxys testen');}}
+});
+document.addEventListener('change',function(e){
+  if(e.target.id==='fsort'){flt.sort=e.target.value;render();}
+  else if(e.target.id==='fcc'){flt.cc=e.target.value;shown=150;render();}
+  else if(e.target.id==='fileIn'){var f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+    if(f.size>8*1048576){toast('Datei ist zu groß (max. 8 MB).');return;}
+    var rd=new FileReader();rd.onload=function(){addText(String(rd.result||''));};rd.onerror=function(){toast('Datei ließ sich nicht lesen.');};rd.readAsText(f);}
+});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id==='lurl'){e.preventDefault();urlLoad();}});
+async function urlLoad(){
+  var u=($('#lurl').value||'').trim();if(!u)return;if(!/^https?:\/\//i.test(u))u='https://'+u;save('fp-lurl',u);
+  var b=document.querySelector('[data-act="urlload"]');if(b){b.disabled=true;b.innerHTML='<span class="spin"></span> Lade …';}
+  try{
+    var t;if(P)t=(await P.fetchText({url:u})).text;else t=await (await fetchT(u,{},20000)).text();
+    closeSheet();
+    if(!parse(t,set.type).length){toast('Auf der Seite habe ich keine Proxys gefunden.');return;}
+    addText(t);
+  }catch(e){if(b){b.disabled=false;b.textContent='Laden';}toast('Laden ging nicht: '+errText(e).slice(0,100));}
+}
+document.addEventListener('click',async function(e){
+  var t=e.target.closest('[data-tab]');if(t){go(t.dataset.tab);return;}
+  var b=e.target.closest('[data-act]');if(!b)return;
+  var a=b.dataset.act,i=b.dataset.i!=null?+b.dataset.i:-1;
+  switch(a){
+    case 'settings':settingsSheet();break;
+    case 'close':closeSheet();break;
+    case 'go':go(b.dataset.k);break;
+    case 'type':set.type=b.dataset.k;saveSet();render();break;
+    case 'clear':inText='';save('fp-in','');render();break;
+    case 'paste':{var txt='';try{if(P)txt=(await P.clip()).text;else txt=await navigator.clipboard.readText();}catch(x){}
+      if(!txt||!parse(txt,set.type).length){toast('In der Zwischenablage sind keine Proxys.');break;}addText(txt);break;}
+    case 'file':$('#fileIn').click();break;
+    case 'urlsheet':urlSheet();break;
+    case 'urlload':urlLoad();break;
+    case 'takefav':if(!favs.length){toast('Du hast noch keine Proxys gemerkt.');break;}addText(favs.map(function(x){return fmt(x,'url');}).join('\n'));break;
+    case 'myip':myIp='';render();await getMyIp(true);render();if(!myIp)toast('IP konnte nicht ermittelt werden. Bist du online?');break;
+    case 'start':{var items=parse(inText,set.type);if(!items.length)break;list=items;flt={st:'all',sort:'ping',cc:'',https:false,anon:false};shown=150;persist();startRun(list);break;}
+    case 'stop':stopRun();break;
+    case 'fst':flt.st=b.dataset.k;shown=150;render();break;
+    case 'ftog':flt[b.dataset.k]=!flt[b.dataset.k];shown=150;render();break;
+    case 'more':shown+=300;render();break;
+    case 'copyf':{var it=curItems();if(!it.length){toast('Nichts zum Kopieren.');break;}copyText(it.map(function(x){return fmt(x);}).join('\n'),it.length+' Proxys kopiert.');break;}
+    case 'savef':{var it2=curItems();if(!it2.length){toast('Nichts zum Speichern.');break;}var txt2=it2.map(function(x){return fmt(x);}).join('\n')+'\n';
+      if(P){try{var sv=await P.saveText({name:'proxys_'+stamp()+'.txt',text:txt2});toast('Gespeichert in '+sv.path,5000);}catch(x){toast('Speichern ging nicht: '+errText(x));}}
+      else{var bl=new Blob([txt2],{type:'text/plain'}),al=document.createElement('a');al.href=URL.createObjectURL(bl);al.download='proxys_'+stamp()+'.txt';al.click();}break;}
+    case 'sharef':{var it3=curItems();if(!it3.length){toast('Nichts zum Teilen.');break;}var txt3=it3.map(function(x){return fmt(x);}).join('\n');
+      if(P)P.shareText({text:txt3}).catch(function(){});else if(navigator.share)navigator.share({text:txt3}).catch(function(){});else copyText(txt3);break;}
+    case 'retest':startRun(curItems());break;
+    case 'deldead':{var nb=list.filter(function(x){return x.st==='bad';}).length;list=list.filter(function(x){return x.st!=='bad';});persist();if(flt.st==='bad')flt.st='all';render();toast(nb+' tote Proxys entfernt.');break;}
+    case 'open':{var x=pick(b.dataset.l,i);if(x)detail(x,b.dataset.l,i);break;}
+    case 'copy1':{var x1=pick(b.dataset.l,i);if(x1)copyText(fmt(x1));break;}
+    case 'test1':{var x2=pick(b.dataset.l,i);if(!x2)break;closeSheet();startRun([x2]);break;}
+    case 'fav1':{var x3=pick(b.dataset.l,i);if(!x3)break;var k3=keyOf(x3);
+      if(isFav(x3)){favs=favs.filter(function(f){return keyOf(f)!==k3;});toast('Nicht mehr gemerkt.');}
+      else{favs.unshift(JSON.parse(JSON.stringify(x3)));toast('Gemerkt.');}
+      persist();closeSheet();render();break;}
+    case 'del1':{if(b.dataset.l==='fav')favs.splice(i,1);else list.splice(i,1);persist();closeSheet();render();break;}
+    case 'favtest':startRun(favs);break;
+    case 'favcopy':copyText(favs.map(function(x){return fmt(x);}).join('\n'),favs.length+' Proxys kopiert.');break;
+    case 'setfmt':set.fmt=b.dataset.k;saveSet();Array.prototype.forEach.call(document.querySelectorAll('[data-act="setfmt"]'),function(c){c.setAttribute('aria-pressed',String(c.dataset.k===set.fmt));});break;
+    case 'upd':closeSheet();checkUpdate(true);break;
+    case 'updgo':doUpdate();break;
+  }
+});
+
+/* ================= Start ================= */
+Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(b){if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+render();
+setTimeout(function(){$('#splash').classList.add('hide');},900);
+if(P&&!myIp)getMyIp().then(function(){if(tab==='test')render();});
+if(isNative()&&set.autoUpd){
+  var lastU=0;try{lastU=Number(localStorage.getItem('fp-upd-t')||0);}catch(e){}
+  if(Date.now()-lastU>6*3600e3){try{localStorage.setItem('fp-upd-t',String(Date.now()));}catch(e){}setTimeout(function(){checkUpdate(false);},3000);}
+}
+</script>
+</body>
+</html>

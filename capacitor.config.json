@@ -1,0 +1,6 @@
+{
+  "appId": "de.foxproxy.app",
+  "appName": "Fox Proxy",
+  "webDir": "www",
+  "android": { "backgroundColor": "#f7f5f2" }
+}
