@@ -141,6 +141,12 @@ textarea.mono{font-size:14px;min-height:150px;line-height:1.5;white-space:pre;ov
 .dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--line)}
 .dot.ok{background:var(--good);box-shadow:0 0 0 4px var(--good-soft)}
 .dot.bad{background:var(--bad);box-shadow:0 0 0 4px var(--bad-soft)}
+.ck{width:24px;height:24px;border-radius:7px;border:2px solid var(--line);flex:none;display:grid;place-items:center;color:transparent}
+.ck svg.i{width:16px;height:16px;stroke-width:3}
+.pc.on{box-shadow:inset 0 0 0 2px var(--accent)}
+.pc.on .ck{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.selbar{background:var(--accent-soft);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.selbar b{font-size:15px}
 .dot.run{background:var(--accent);animation:pl 1s ease-in-out infinite}
 @keyframes pl{50%{opacity:.3}}
 .pc .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -187,6 +193,7 @@ textarea.mono{font-size:14px;min-height:150px;line-height:1.5;white-space:pre;ov
     <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
     <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
   </defs>
@@ -245,7 +252,9 @@ var list=load('fp-res',[]), favs=load('fp-favs',[]);
 list.concat(favs).forEach(function(x){if(x.st==='run')x.st='wait';});
 var myIp=load('fp-ip','');
 var run=null; // {items, done, ok, bad, t0}
-var flt={st:'all',sort:'ping',cc:'',https:false,anon:false}, shown=150;
+var flt={st:'all',sort:'ping',cc:'',https:false,anon:false,max:0}, shown=150;
+var sel={}, selMode=false;
+function selCount(){return list.filter(function(x){return sel[keyOf(x)];}).length;}
 
 /* ================= Proxys erkennen ================= */
 var TYPES={http:'http',https:'http',socks:'socks5',socks5:'socks5',socks5h:'socks5',socks4:'socks4',socks4a:'socks4'};
@@ -396,7 +405,8 @@ function card(x,i,src){
     if(x.type!=='auto')tags='<span class="tag">'+TNAME[x.type]+'</span>';
   }else if(x.st==='run'){sub='Wird getestet …';}
   else{sub='Noch nicht getestet'+(x.type!=='auto'?' · '+TNAME[x.type]:'');}
-  return '<button class="pc" data-act="open" data-l="'+src+'" data-i="'+i+'"><span class="dot '+x.st+'"></span><div class="tx"><b>'+esc(x.host+':'+x.port)+(x.user?' 🔒':'')+'</b><small>'+esc(sub)+'</small>'+(tags?'<div class="tags">'+tags+'</div>':'')+'</div>'+right+'</button>';
+  var on=src==='res'&&selMode,chk=on&&sel[keyOf(x)];
+  return '<button class="pc'+(chk?' on':'')+'" data-act="'+(on?'pick':'open')+'" data-l="'+src+'" data-i="'+i+'">'+(on?'<span class="ck">'+ic('check')+'</span>':'<span class="dot '+x.st+'"></span>')+'<div class="tx"><b>'+esc(x.host+':'+x.port)+(x.user?' 🔒':'')+'</b><small>'+esc(sub)+'</small>'+(tags?'<div class="tags">'+tags+'</div>':'')+'</div>'+right+'</button>';
 }
 function filtered(){
   var a=list.map(function(x,i){return {x:x,i:i};}).filter(function(o){
@@ -407,6 +417,7 @@ function filtered(){
     if(flt.cc&&r.cc!==flt.cc)return false;
     if(flt.https&&r.https!==true)return false;
     if(flt.anon&&!(r.anon==='elite'||r.anon==='anonym'))return false;
+    if(flt.max&&!(x.st==='ok'&&r.ms<=flt.max))return false;
     return true;
   });
   if(flt.sort==='ping')a.sort(function(p,q){var o={ok:0,run:1,wait:2,bad:3};var d=o[p.x.st]-o[q.x.st];if(d)return d;return ((p.x.r&&p.x.r.ms)||1e9)-((q.x.r&&q.x.r.ms)||1e9);});
@@ -423,14 +434,25 @@ function renderRes(){
   function ch(k,t,n){return '<button class="chip" data-act="fst" data-k="'+k+'" aria-pressed="'+(flt.st===k)+'">'+t+' '+num(n)+'</button>';}
   h+='<div class="chips scroll">'+ch('all','Alle',c.all)+ch('ok','Gehen',c.ok)+ch('bad','Tot',c.bad)+(c.wait?ch('wait','Offen',c.wait):'')+
     '<button class="chip" data-act="ftog" data-k="https" aria-pressed="'+flt.https+'">Mit HTTPS</button><button class="chip" data-act="ftog" data-k="anon" aria-pressed="'+flt.anon+'">Anonym</button></div>';
+  function mx(v,t){return '<button class="chip" data-act="fmax" data-k="'+v+'" aria-pressed="'+(flt.max===v)+'">'+t+'</button>';}
+  h+='<div><p class="lbl">Ping höchstens</p><div class="chips scroll">'+mx(0,'Egal')+mx(300,'300 ms')+mx(500,'500 ms')+mx(1000,'1 s')+mx(2000,'2 s')+mx(3000,'3 s')+'</div></div>';
+  var nsel=selCount();
+  if(selMode){
+    h+='<div class="selbar"><div class="sl"><b>'+num(nsel)+' ausgewählt</b><button class="btn sm" data-act="selmode">Fertig</button></div>'+
+      '<div class="chips"><button class="chip" data-act="fast" data-k="10">Schnellste 10</button><button class="chip" data-act="fast" data-k="25">Schnellste 25</button><button class="chip" data-act="fast" data-k="50">Schnellste 50</button><button class="chip" data-act="fast" data-k="100">Schnellste 100</button>'+
+      '<button class="chip" data-act="selall">Alle angezeigten</button><button class="chip" data-act="selnone">Keine</button></div>'+
+      '<small class="hint">Tippe Proxys an, um sie einzeln an- oder abzuwählen.</small></div>';
+  }else{
+    h+='<button class="btn wide" data-act="selmode">'+ic('check')+(nsel?'Auswahl ändern ('+num(nsel)+')':'Auswählen, z. B. die schnellsten')+'</button>';
+  }
   var ccs={};list.forEach(function(x){var r=x.r;if(r&&r.cc)ccs[r.cc]=(ccs[r.cc]||0)+1;});
   var ccl=Object.keys(ccs).sort(function(a,b){return ccs[b]-ccs[a];});
   h+='<div class="selrow"><select id="fsort" aria-label="Sortieren"><option value="ping"'+(flt.sort==='ping'?' selected':'')+'>Schnellste</option><option value="in"'+(flt.sort==='in'?' selected':'')+'>Wie eingefügt</option><option value="cc"'+(flt.sort==='cc'?' selected':'')+'>Nach Land</option></select>'+
     '<select id="fcc" aria-label="Land"><option value="">Alle Länder</option>'+ccl.map(function(k){return '<option value="'+k+'"'+(flt.cc===k?' selected':'')+'>'+flag(k)+' '+k+' ('+ccs[k]+')</option>';}).join('')+'</select></div>';
-  h+='<div class="tools"><button class="btn sm" data-act="copyf">'+ic('copy')+'Kopieren</button><button class="btn sm" data-act="savef">'+ic('save')+'Als Datei</button>'+
+  h+='<div class="tools"><button class="btn sm" data-act="copyf">'+ic('copy')+'Kopieren'+(nsel?' ('+num(nsel)+')':'')+'</button><button class="btn sm" data-act="savef">'+ic('save')+'Als Datei</button>'+
     '<button class="btn sm" data-act="sharef">'+ic('share')+'Teilen</button><button class="btn sm" data-act="retest"'+(run?' disabled':'')+'>'+ic('redo')+'Neu testen</button></div>'+
     (c.bad&&!run?'<button class="btn sm" data-act="deldead">'+ic('trash')+num(c.bad)+' tote entfernen</button>':'');
-  h+='<p class="hint">'+num(f.length)+' angezeigt'+(f.length?' · Kopieren, Datei und Teilen nehmen genau diese':'')+'</p><div class="list">';
+  h+='<p class="hint" id="selhint">'+num(f.length)+' angezeigt · '+(nsel?'Kopieren, Datei, Teilen und Neu testen nehmen nur deine '+num(nsel)+' ausgewählten':'Kopieren, Datei und Teilen nehmen alle angezeigten')+'</p><div class="list">';
   f.slice(0,shown).forEach(function(o){h+=card(o.x,o.i,'res');});
   h+='</div>';
   if(f.length>shown)h+='<button class="btn wide" data-act="more">Mehr zeigen ('+num(f.length-shown)+' weitere)</button>';
@@ -559,7 +581,11 @@ async function copyText(t,msg){
   try{if(P)await P.copy({text:t});else await navigator.clipboard.writeText(t);toast(msg||'Kopiert.');}catch(e){toast('Kopieren ging nicht.');}
 }
 function stamp(){var d=new Date(),p=function(n){return (n<10?'0':'')+n;};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+'-'+p(d.getMinutes());}
-function curItems(){return filtered().map(function(o){return o.x;});}
+function curItems(){
+  if(selCount()){var a=list.filter(function(x){return sel[keyOf(x)];});
+    a.sort(function(p,q){return ((p.r&&p.r.ms)||1e9)-((q.r&&q.r.ms)||1e9);});return a;}
+  return filtered().map(function(o){return o.x;});
+}
 function pick(l,i){return (l==='fav'?favs:list)[i];}
 document.addEventListener('input',function(e){
   if(e.target.id==='inp'){inText=e.target.value;save('fp-in',inText);var c=$('#pcount');var n=parse(inText,set.type).length;if(c)c.textContent=num(n);
@@ -600,7 +626,7 @@ document.addEventListener('click',async function(e){
     case 'urlload':urlLoad();break;
     case 'takefav':if(!favs.length){toast('Du hast noch keine Proxys gemerkt.');break;}addText(favs.map(function(x){return fmt(x,'url');}).join('\n'));break;
     case 'myip':myIp='';render();await getMyIp(true);render();if(!myIp)toast('IP konnte nicht ermittelt werden. Bist du online?');break;
-    case 'start':{var items=parse(inText,set.type);if(!items.length)break;list=items;flt={st:'all',sort:'ping',cc:'',https:false,anon:false};shown=150;persist();startRun(list);break;}
+    case 'start':{var items=parse(inText,set.type);if(!items.length)break;list=items;sel={};selMode=false;flt={st:'all',sort:'ping',cc:'',https:false,anon:false,max:0};shown=150;persist();startRun(list);break;}
     case 'stop':stopRun();break;
     case 'fst':flt.st=b.dataset.k;shown=150;render();break;
     case 'ftog':flt[b.dataset.k]=!flt[b.dataset.k];shown=150;render();break;
@@ -613,6 +639,16 @@ document.addEventListener('click',async function(e){
       if(P)P.shareText({text:txt3}).catch(function(){});else if(navigator.share)navigator.share({text:txt3}).catch(function(){});else copyText(txt3);break;}
     case 'retest':startRun(curItems());break;
     case 'deldead':{var nb=list.filter(function(x){return x.st==='bad';}).length;list=list.filter(function(x){return x.st!=='bad';});persist();if(flt.st==='bad')flt.st='all';render();toast(nb+' tote Proxys entfernt.');break;}
+    case 'fmax':flt.max=+b.dataset.k;shown=150;render();break;
+    case 'selmode':selMode=!selMode;render();break;
+    case 'pick':{var xp=pick('res',i);if(!xp)break;var kp=keyOf(xp);if(sel[kp])delete sel[kp];else sel[kp]=1;b.classList.toggle('on',!!sel[kp]);
+      var sb=document.querySelector('.selbar b');if(sb)sb.textContent=num(selCount())+' ausgewählt';
+      var cb=document.querySelector('[data-act="copyf"]');if(cb)cb.innerHTML=ic('copy')+'Kopieren'+(selCount()?' ('+num(selCount())+')':'');
+      var sh=$('#selhint');if(sh){var ns=selCount();sh.textContent=num(filtered().length)+' angezeigt · '+(ns?'Kopieren, Datei, Teilen und Neu testen nehmen nur deine '+num(ns)+' ausgewählten':'Kopieren, Datei und Teilen nehmen alle angezeigten');}break;}
+    case 'fast':{var nf=+b.dataset.k;sel={};filtered().filter(function(o){return o.x.st==='ok';}).sort(function(p,q){return p.x.r.ms-q.x.r.ms;}).slice(0,nf).forEach(function(o){sel[keyOf(o.x)]=1;});
+      var got=selCount();flt.sort='ping';render();toast(got?'Die '+got+' schnellsten sind ausgewählt.':'Keine funktionierenden Proxys in der Anzeige.');break;}
+    case 'selall':sel={};filtered().forEach(function(o){sel[keyOf(o.x)]=1;});render();break;
+    case 'selnone':sel={};render();break;
     case 'open':{var x=pick(b.dataset.l,i);if(x)detail(x,b.dataset.l,i);break;}
     case 'copy1':{var x1=pick(b.dataset.l,i);if(x1)copyText(fmt(x1));break;}
     case 'test1':{var x2=pick(b.dataset.l,i);if(!x2)break;closeSheet();startRun([x2]);break;}
