@@ -170,6 +170,11 @@ textarea.mono{font-size:14px;min-height:150px;line-height:1.5;white-space:pre;ov
 .sl{display:flex;justify-content:space-between;align-items:baseline}
 .sl b{font-weight:700}
 .sl span{font:800 18px var(--font-display);color:var(--accent)}
+.spk{display:block;margin-top:2px}
+.qrbox{background:#fff;border-radius:16px;padding:14px;display:grid;place-items:center}
+.qrbox svg{width:min(70vw,280px);height:auto}
+.sites{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:14px}
+.sites .y{color:var(--good);font-weight:700} .sites .n{color:var(--bad);font-weight:700}
 .note{background:var(--accent-soft);border-radius:14px;padding:11px 13px;font-size:13.5px;line-height:1.45}
 </style>
 </head>
@@ -220,6 +225,7 @@ textarea.mono{font-size:14px;min-height:150px;line-height:1.5;white-space:pre;ov
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="qrcode.js"></script>
 <script>
 'use strict';
 /* ================= Grundlagen ================= */
@@ -243,7 +249,12 @@ function errText(e){return String((e&&e.message)||e||'Unbekannter Fehler');}
 function mb(b){if(!b)return '';return b<1048576?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toFixed(1).replace('.',',')+' MB';}
 function num(n){return Number(n||0).toLocaleString('de-DE');}
 
-var set=Object.assign({type:'auto',timeout:8,par:30,anon:true,https:true,target:'',fmt:'plain',autoUpd:true},load('fp-set',{}));
+var set=Object.assign({type:'auto',timeout:8,par:30,anon:true,https:true,target:'',fmt:'plain',autoUpd:true,rounds:1,speed:false,sites:[],watch:false,watchH:3,watchNotify:true,home:'https://www.google.com/'},load('fp-set',{}));
+var SITES=[{id:'google',name:'Google',url:'https://www.google.com/generate_204'},{id:'youtube',name:'YouTube',url:'https://www.youtube.com/'},{id:'netflix',name:'Netflix',url:'https://www.netflix.com/'},
+  {id:'amazon',name:'Amazon',url:'https://www.amazon.de/'},{id:'insta',name:'Instagram',url:'https://www.instagram.com/'},{id:'tiktok',name:'TikTok',url:'https://www.tiktok.com/'},
+  {id:'x',name:'X',url:'https://x.com/'},{id:'twitch',name:'Twitch',url:'https://www.twitch.tv/'},{id:'spotify',name:'Spotify',url:'https://open.spotify.com/'},{id:'wiki',name:'Wikipedia',url:'https://de.wikipedia.org/'}];
+function siteList(){return SITES.filter(function(q){return set.sites.indexOf(q.id)>=0;}).map(function(q){return {name:q.name,url:q.url};});}
+function spd(k){if(!k)return '–';return k>=1024?(k/1024).toFixed(1).replace('.',',')+' MB/s':num(k)+' KB/s';}
 function saveSet(){save('fp-set',set);}
 var P=plug('Proxy');
 var tab=load('fp-tab','test'); if(['test','res','fav'].indexOf(tab)<0)tab='test';
@@ -281,8 +292,17 @@ function fmt(p,how){
   var t=(p.r&&p.r.type)||(p.type!=='auto'?p.type:'http');
   var h=/:/.test(p.host)?'['+p.host+']':p.host;
   if(how==='url')return t+'://'+(p.user?encodeURIComponent(p.user)+':'+encodeURIComponent(p.pass)+'@':'')+h+':'+p.port;
+  if(how==='at')return (p.user?p.user+':'+p.pass+'@':'')+h+':'+p.port;
+  if(how==='json')return JSON.stringify(jsonOf(p));
   return h+':'+p.port+(p.user?':'+p.user+':'+p.pass:'');
 }
+function jsonOf(p){var r=p.r||{},o={type:(r.type)||(p.type!=='auto'?p.type:'http'),host:p.host,port:p.port};
+  if(p.user){o.user=p.user;o.pass=p.pass;}
+  if(p.st==='ok'){o.ms=r.ms;if(r.cc)o.country=r.cc;if(r.anon)o.anon=r.anon;if(r.speed&&r.speed.ok)o.kbs=r.speed.kbs;}
+  return o;}
+function fmtList(items,how){how=how||set.fmt;
+  if(how==='json')return JSON.stringify(items.map(jsonOf),null,2);
+  return items.map(function(x){return fmt(x,how);}).join('\n');}
 function flag(cc){if(!/^[A-Z]{2}$/.test(cc||''))return '';return String.fromCodePoint(127397+cc.charCodeAt(0),127397+cc.charCodeAt(1));}
 
 /* ================= Test ================= */
@@ -308,12 +328,12 @@ async function startRun(items,label){
     while(run===me&&idx<items.length){
       var x=items[idx++];x.st='run';
       var r;
-      try{r=await P.test({id:keyOf(x),type:x.type,host:x.host,port:x.port,user:x.user||'',pass:x.pass||'',timeout:set.timeout*1000,realIp:myIp,anon:set.anon,https:set.https,target:(set.target||'').trim()});}
+      try{r=await P.test({id:keyOf(x),type:x.type,host:x.host,port:x.port,user:x.user||'',pass:x.pass||'',timeout:set.timeout*1000,realIp:myIp,anon:set.anon,https:set.https,target:(set.target||'').trim(),rounds:set.rounds,speed:!!set.speed,sites:siteList()});}
       catch(e){r={ok:false,error:errText(e)};}
       if(run!==me){if(x.st==='run')x.st='wait';break;}
       x.r=r;x.st=r.ok?'ok':'bad';x.t=Date.now();
       me.done++;if(r.ok)me.ok++;else me.bad++;
-      syncFav(x);tick();
+      recordHist(x);syncFav(x);tick();
     }
   }
   var ws=[];for(var i=0;i<par;i++)ws.push(worker());
@@ -329,7 +349,16 @@ function stopRun(){
   if(P)P.stop().catch(function(){});
   persist();render();toast('Test gestoppt.');
 }
-function syncFav(x){var k=keyOf(x);favs.forEach(function(f){if(f!==x&&keyOf(f)===k){f.r=x.r;f.st=x.st;f.t=x.t;}});}
+function syncFav(x){var k=keyOf(x);favs.forEach(function(f){if(f!==x&&keyOf(f)===k){f.r=x.r;f.st=x.st;f.t=x.t;f.hist=x.hist;}});}
+function recordHist(x){var r=x.r||{};x.hist=(x.hist||[]).concat([{t:x.t||Date.now(),ok:!!r.ok,ms:r.ok?r.ms:0}]).slice(-30);}
+function spark(hist,w,h){
+  hist=(hist||[]).slice(-30);if(hist.length<2)return '';
+  var mx=Math.max.apply(null,hist.map(function(e){return e.ok?e.ms:0;}).concat([100]))*1.25,n=hist.length,pts=[],dots='';
+  hist.forEach(function(e,i){var X=(i/(n-1))*(w-6)+3;
+    if(e.ok){var Y=h-3-(e.ms/mx)*(h-6);pts.push(X.toFixed(1)+','+Y.toFixed(1));}
+    else dots+='<circle cx="'+X.toFixed(1)+'" cy="'+(h-3)+'" r="2.4" fill="var(--bad)"/>';});
+  return '<svg class="spk" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" aria-hidden="true">'+(pts.length>1?'<polyline points="'+pts.join(' ')+'" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>':'')+dots+'</svg>';
+}
 function persist(){save('fp-res',list.slice(0,5000));save('fp-favs',favs);}
 var tickT=0;
 function tick(){
@@ -402,6 +431,9 @@ function card(x,i,src){
     if(r.anon)tags+='<span class="tag '+(r.anon==='transparent'?'r':'g')+'">'+ANAME[r.anon]+'</span>';
     if(r.https===true)tags+='<span class="tag g">HTTPS</span>';else if(r.https===false)tags+='<span class="tag">kein HTTPS</span>';
     if(r.target)tags+='<span class="tag '+(r.target.code>=200&&r.target.code<400?'g':'r')+'">Seite '+(r.target.code||'✗')+'</span>';
+    if(r.relN>1)tags+='<span class="tag '+(r.relOk===r.relN?'g':'o')+'">'+r.rel+'</span>';
+    if(r.speed)tags+='<span class="tag '+(r.speed.ok?'o':'r')+'">'+(r.speed.ok?spd(r.speed.kbs):'Tempo ✗')+'</span>';
+    if(r.sites&&r.sites.length){var so=r.sites.filter(function(q){return q.ok;}).length;tags+='<span class="tag '+(so===r.sites.length?'g':so?'o':'r')+'">Seiten '+so+'/'+r.sites.length+'</span>';}
     right='<div class="ms '+msCls(r.ms)+'">'+num(r.ms)+'<small>ms</small></div>';
   }else if(x.st==='bad'){
     sub=r.error||'Geht nicht';
@@ -409,7 +441,7 @@ function card(x,i,src){
   }else if(x.st==='run'){sub='Wird getestet …';}
   else{sub='Noch nicht getestet'+(x.type!=='auto'?' · '+TNAME[x.type]:'');}
   var on=src==='res'&&selMode,chk=on&&sel[keyOf(x)];
-  return '<button class="pc'+(chk?' on':'')+'" data-act="'+(on?'pick':'open')+'" data-l="'+src+'" data-i="'+i+'">'+(on?'<span class="ck">'+ic('check')+'</span>':'<span class="dot '+x.st+'"></span>')+'<div class="tx"><b>'+esc(x.host+':'+x.port)+(x.user?' 🔒':'')+'</b><small>'+esc(sub)+'</small>'+(tags?'<div class="tags">'+tags+'</div>':'')+'</div>'+right+'</button>';
+  return '<button class="pc'+(chk?' on':'')+'" data-act="'+(on?'pick':'open')+'" data-l="'+src+'" data-i="'+i+'">'+(on?'<span class="ck">'+ic('check')+'</span>':'<span class="dot '+x.st+'"></span>')+'<div class="tx"><b>'+esc(x.host+':'+x.port)+(x.user?' 🔒':'')+'</b><small>'+esc(sub)+'</small>'+(tags?'<div class="tags">'+tags+'</div>':'')+(src==='fav'?spark(x.hist,150,26):'')+'</div>'+right+'</button>';
 }
 function filtered(){
   var a=list.map(function(x,i){return {x:x,i:i};}).filter(function(o){
@@ -421,9 +453,11 @@ function filtered(){
     if(flt.https&&r.https!==true)return false;
     if(flt.anon&&!(r.anon==='elite'||r.anon==='anonym'))return false;
     if(flt.max&&!(x.st==='ok'&&r.ms<=flt.max))return false;
+    if(flt.sites&&!(r.sites&&r.sites.length&&r.sites.every(function(q){return q.ok;})))return false;
     return true;
   });
   if(flt.sort==='ping')a.sort(function(p,q){var o={ok:0,run:1,wait:2,bad:3};var d=o[p.x.st]-o[q.x.st];if(d)return d;return ((p.x.r&&p.x.r.ms)||1e9)-((q.x.r&&q.x.r.ms)||1e9);});
+  else if(flt.sort==='spd')a.sort(function(p,q){function k(o){return o.x.r&&o.x.r.speed&&o.x.r.speed.ok?o.x.r.speed.kbs:-1;}return k(q)-k(p);});
   else if(flt.sort==='cc')a.sort(function(p,q){return String((p.x.r&&p.x.r.country)||'~').localeCompare(String((q.x.r&&q.x.r.country)||'~'),'de');});
   return a;
 }
@@ -436,7 +470,8 @@ function renderRes(){
   if(run)h+='<div class="box" style="padding:12px 14px;gap:8px"><b>Teste … '+run.done+' von '+run.items.length+'</b><div class="prog"><i style="width:'+Math.round(run.done/run.items.length*100)+'%"></i></div><button class="btn sm" data-act="stop">'+ic('stop')+'Stopp</button></div>';
   function ch(k,t,n){return '<button class="chip" data-act="fst" data-k="'+k+'" aria-pressed="'+(flt.st===k)+'">'+t+' '+num(n)+'</button>';}
   h+='<div class="chips scroll">'+ch('all','Alle',c.all)+ch('ok','Gehen',c.ok)+ch('bad','Tot',c.bad)+(c.wait?ch('wait','Offen',c.wait):'')+
-    '<button class="chip" data-act="ftog" data-k="https" aria-pressed="'+flt.https+'">Mit HTTPS</button><button class="chip" data-act="ftog" data-k="anon" aria-pressed="'+flt.anon+'">Anonym</button></div>';
+    '<button class="chip" data-act="ftog" data-k="https" aria-pressed="'+flt.https+'">Mit HTTPS</button><button class="chip" data-act="ftog" data-k="anon" aria-pressed="'+flt.anon+'">Anonym</button>'+
+    (list.some(function(x){return x.r&&x.r.sites&&x.r.sites.length;})?'<button class="chip" data-act="ftog" data-k="sites" aria-pressed="'+!!flt.sites+'">Alle Seiten gehen</button>':'')+'</div>';
   function mx(v,t){return '<button class="chip" data-act="fmax" data-k="'+v+'" aria-pressed="'+(flt.max===v)+'">'+t+'</button>';}
   h+='<div><p class="lbl">Ping höchstens</p><div class="chips scroll">'+mx(0,'Egal')+mx(300,'300 ms')+mx(500,'500 ms')+mx(1000,'1 s')+mx(2000,'2 s')+mx(3000,'3 s')+'</div></div>';
   var nsel=selCount();
@@ -450,7 +485,7 @@ function renderRes(){
   }
   var ccs={};list.forEach(function(x){var r=x.r;if(r&&r.cc)ccs[r.cc]=(ccs[r.cc]||0)+1;});
   var ccl=Object.keys(ccs).sort(function(a,b){return ccs[b]-ccs[a];});
-  h+='<div class="selrow"><select id="fsort" aria-label="Sortieren"><option value="ping"'+(flt.sort==='ping'?' selected':'')+'>Schnellste</option><option value="in"'+(flt.sort==='in'?' selected':'')+'>Wie eingefügt</option><option value="cc"'+(flt.sort==='cc'?' selected':'')+'>Nach Land</option></select>'+
+  h+='<div class="selrow"><select id="fsort" aria-label="Sortieren"><option value="ping"'+(flt.sort==='ping'?' selected':'')+'>Schnellste</option><option value="in"'+(flt.sort==='in'?' selected':'')+'>Wie eingefügt</option><option value="cc"'+(flt.sort==='cc'?' selected':'')+'>Nach Land</option><option value="spd"'+(flt.sort==='spd'?' selected':'')+'>Schnellste Leitung</option></select>'+
     '<select id="fcc" aria-label="Land"><option value="">Alle Länder</option>'+ccl.map(function(k){return '<option value="'+k+'"'+(flt.cc===k?' selected':'')+'>'+flag(k)+' '+k+' ('+ccs[k]+')</option>';}).join('')+'</select></div>';
   h+='<div class="tools"><button class="btn sm" data-act="copyf">'+ic('copy')+'Kopieren'+(nsel?' ('+num(nsel)+')':'')+'</button><button class="btn sm" data-act="savef">'+ic('save')+'Als Datei</button>'+
     '<button class="btn sm" data-act="sharef">'+ic('share')+'Teilen</button><button class="btn sm" data-act="retest"'+(run?' disabled':'')+'>'+ic('redo')+'Neu testen</button></div>'+
@@ -466,7 +501,12 @@ function renderFav(){
   if(!favs.length){
     $('#main').innerHTML=h+'<div class="empty"><svg viewBox="0 0 112 108"><use href="#fox"/></svg><b>Noch nichts gemerkt</b><span>Tippe in den Ergebnissen auf einen Proxy und dann auf „Merken“. So hast du deine guten Proxys immer griffbereit.</span></div></div>';return;
   }
-  h+='<h2>Gemerkte Proxys</h2><div class="tools"><button class="btn sm pri" data-act="favtest"'+(run?' disabled':'')+'>'+ic('redo')+'Alle testen</button><button class="btn sm" data-act="favcopy">'+ic('copy')+'Alle kopieren</button></div><div class="list">';
+  function wh(v){return '<button class="chip" data-act="watchh" data-k="'+v+'" aria-pressed="'+(set.watchH===v)+'">'+v+' Std.</button>';}
+  h+='<h2>Gemerkte Proxys</h2>';
+  h+='<div class="box" style="gap:10px"><div class="srow line" style="padding:0;background:none"><div><b>Automatisch prüfen</b><br><small>Auch wenn die App zu ist. Meldet sich, wenn einer ausfällt oder wieder geht.</small></div><input type="checkbox" class="sw" id="watchOn"'+(set.watch?' checked':'')+' aria-label="Automatisch prüfen"></div>'+
+    (set.watch?'<div class="chips">'+wh(1)+wh(3)+wh(6)+wh(12)+'</div><div class="row" style="align-items:center;justify-content:space-between"><small class="hint">'+(set.watchLast?'Zuletzt geprüft: '+new Date(set.watchLast).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Noch nicht im Hintergrund geprüft')+'</small><button class="btn sm" data-act="watchnow">Jetzt im Hintergrund</button></div>':'')+
+    '<small class="hint">Android entscheidet den genauen Zeitpunkt selbst, um Akku zu sparen. Es kann also auch mal etwas später sein.</small></div>';
+  h+='<div class="tools"><button class="btn sm pri" data-act="favtest"'+(run?' disabled':'')+'>'+ic('redo')+'Alle testen</button><button class="btn sm" data-act="favcopy">'+ic('copy')+'Alle kopieren</button></div><div class="list">';
   favs.forEach(function(x,i){h+=card(x,i,'fav');});
   $('#main').innerHTML=h+'</div></div>';
 }
@@ -486,15 +526,81 @@ function detail(x,src,i){
   if(r.anon)kv('Anonymität',ANAME[r.anon]);
   if(r.https!=null)kv('HTTPS',r.https?'Ja':'Nein');
   if(r.target)kv('Test-Seite',r.target.code?('Antwort '+r.target.code+(r.target.ms?' · '+num(r.target.ms)+' ms':'')):esc(r.target.error||'Fehler'));
+  if(r.relN>1)kv('Zuverlässigkeit',r.rel+' Durchläufe ok');
+  if(r.speed)kv('Geschwindigkeit',r.speed.ok?spd(r.speed.kbs)+' <small style="color:var(--muted)">('+mb(r.speed.bytes)+' in '+(r.speed.ms/1000).toFixed(1).replace('.',',')+' s)</small>':'<span style="color:var(--bad)">'+esc(r.speed.error||'ging nicht')+'</span>');
   if(x.t)kv('Getestet',new Date(x.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}));
   var ax={elite:'Die Seite sieht weder deine IP noch, dass du einen Proxy nutzt.',anonym:'Deine IP bleibt versteckt, aber die Seite merkt, dass ein Proxy dazwischen ist.',transparent:'Achtung: Die Seite sieht deine echte IP. Zum Verstecken taugt der Proxy nicht.'}[r.anon];
+  var sitesH=r.sites&&r.sites.length?'<div class="srow"><b>Seiten-Check</b><div class="sites">'+r.sites.map(function(q){return '<span>'+esc(q.name)+'</span>'+(q.ok?'<span class="y">✓ '+q.code+(q.ms?' · '+num(q.ms)+' ms':'')+'</span>':'<span class="n">✗ '+esc(q.code?('Antwort '+q.code):(q.error||'geht nicht'))+'</span>');}).join('')+'</div></div>':'';
+  var histH=x.hist&&x.hist.length>1?'<div class="srow"><b>Verlauf (letzte '+x.hist.length+' Tests)</b>'+spark(x.hist,300,60)+'<small>Linie = Ping, rote Punkte = ging nicht. Ø '+(function(){var o=x.hist.filter(function(e){return e.ok;});return o.length?num(Math.round(o.reduce(function(a,e){return a+e.ms;},0)/o.length))+' ms · '+o.length+' von '+x.hist.length+' ok':'nie erreichbar';})()+'</small></div>':'';
+  var ok=x.st==='ok';
   openSheet('<h3 class="mono" style="font-size:18px;overflow-wrap:anywhere">'+esc(x.host+':'+x.port)+'</h3><div class="srow"><div class="kv">'+rows.join('')+'</div></div>'+
-    (ax?'<div class="note">'+ax+'</div>':'')+
+    (ax?'<div class="note">'+ax+'</div>':'')+sitesH+histH+
+    '<button class="btn pri wide" data-act="browse" data-l="'+src+'" data-i="'+i+'">'+ic('globe')+'Mit diesem Proxy surfen</button>'+
+    '<div class="tools"><button class="btn sm" data-act="speed1" data-l="'+src+'" data-i="'+i+'"'+(run?' disabled':'')+'>'+ic('bolt')+'Tempo messen</button>'+
+    '<button class="btn sm" data-act="qr1" data-l="'+src+'" data-i="'+i+'">'+ic('share')+'QR-Code</button></div>'+
     '<div class="tools"><button class="btn sm" data-act="copy1" data-l="'+src+'" data-i="'+i+'">'+ic('copy')+'Kopieren</button>'+
     '<button class="btn sm" data-act="test1" data-l="'+src+'" data-i="'+i+'"'+(run?' disabled':'')+'>'+ic('redo')+'Neu testen</button>'+
     '<button class="btn sm'+(isFav(x)?'':' pri')+'" data-act="fav1" data-l="'+src+'" data-i="'+i+'">'+ic('star')+(isFav(x)?'Gemerkt ✓':'Merken')+'</button>'+
     '<button class="btn sm" data-act="del1" data-l="'+src+'" data-i="'+i+'"'+(run?' disabled':'')+'>'+ic('trash')+'Entfernen</button></div>'+
     '<button class="btn wide" data-act="close">Schließen</button>');
+}
+
+/* ================= Extras ================= */
+async function browse(x){
+  if(!P){toast('Surfen über Proxy geht nur in der App.');return;}
+  var t=(x.r&&x.r.type)||(x.type!=='auto'?x.type:'http');
+  if(x.user&&t.indexOf('socks')===0)toast('Hinweis: Der Browser kann bei SOCKS keine Anmeldung. Das klappt nur ohne Passwort.',5000);
+  try{await P.openBrowser({type:t,host:x.host,port:x.port,user:x.user||'',pass:x.pass||'',url:set.home||'https://www.google.com/'});}
+  catch(e){toast(errText(e),6000);}
+}
+async function speedOne(x,src,i,btn){
+  if(!P){toast('Geht nur in der App.');return;}
+  if(btn){btn.disabled=true;btn.innerHTML='<span class="spin"></span> Messe …';}
+  var t=(x.r&&x.r.type)||(x.type!=='auto'?x.type:'http');
+  try{var r=await P.speed({type:t,host:x.host,port:x.port,user:x.user||'',pass:x.pass||'',timeout:Math.max(15,set.timeout)*1000,bytes:1000000});
+    x.r=Object.assign({},x.r||{},{speed:r});syncFav(x);persist();
+    toast(r.ok?'Tempo: '+spd(r.kbs):'Tempo-Test ging nicht: '+(r.error||''),4000);}
+  catch(e){toast('Tempo-Test ging nicht: '+errText(e));}
+  if($('#sheet').classList.contains('open'))detail(x,src,i);
+  render();
+}
+function qrSheet(x){
+  var txt=fmt(x,'url'),svg='';
+  try{var q=qrcode(0,'M');q.addData(txt);q.make();svg=q.createSvgTag({cellSize:6,margin:2,scalable:true});}catch(e){svg='<p>QR-Code ging nicht.</p>';}
+  openSheet('<h3>QR-Code</h3><div class="qrbox">'+svg+'</div><p class="mono" style="text-align:center;overflow-wrap:anywhere;margin:0">'+esc(txt)+'</p>'+
+    (x.user?'<div class="note">Im QR-Code steckt auch das Passwort. Zeig ihn nur Leuten, die den Proxy nutzen dürfen.</div>':'')+
+    '<small class="hint">Mit der Kamera-App eines anderen Handys scannen, dann Text kopieren und in Fox Proxy einfügen.</small><button class="btn wide" data-act="close">Schließen</button>');
+}
+function handleShared(t){
+  t=String(t||'');var n=parse(t,set.type).length;
+  if(!n){toast('Im geteilten Text habe ich keine Proxys gefunden.');return;}
+  closeSheet();if(tab!=='test')go('test');addText(t);
+}
+/* ---- Hintergrund-Wächter ---- */
+function watchList(){return favs.map(function(f){return {key:keyOf(f),type:(f.r&&f.r.type)||f.type,host:f.host,port:f.port,user:f.user||'',pass:f.pass||'',lastOk:f.st!=='bad'};});}
+function syncWatch(restart){
+  if(!P)return;
+  P.setWatch({on:!!set.watch&&favs.length>0,hours:set.watchH,notify:!!set.watchNotify,timeout:Math.max(8,set.timeout)*1000,list:watchList(),restart:!!restart}).catch(function(e){toast('Wächter: '+errText(e));});
+}
+async function pullWatch(){
+  if(!P)return;
+  try{
+    var w=await P.getWatch(),res=w.res||{},ch=false;
+    if(w.last)set.watchLast=w.last;
+    favs.forEach(function(f){var r=res[keyOf(f)];if(!r||!r.t||(f.t&&f.t>=r.t))return;
+      var keep=f.r||{};
+      f.r=r.ok?Object.assign({},keep,{ok:true,ms:r.ms,type:r.type||keep.type,ip:r.ip||keep.ip,country:r.country||keep.country,cc:r.cc||keep.cc,city:r.city||keep.city,isp:r.isp||keep.isp,error:undefined}):Object.assign({},keep,{ok:false,error:r.error});
+      f.st=r.ok?'ok':'bad';f.t=r.t;
+      var seen={};f.hist=(f.hist||[]).concat(r.hist||[]).filter(function(e){if(seen[e.t])return false;seen[e.t]=1;return true;}).sort(function(a,b){return a.t-b.t;}).slice(-30);
+      ch=true;});
+    if(ch){persist();render();}
+  }catch(e){}
+}
+async function setWatchOn(on){
+  set.watch=on;saveSet();
+  if(on&&P){try{var pr=await P.notifyPerm({ask:true});if(!pr.granted)toast('Erlaube Fox Proxy Mitteilungen, sonst merkst du Ausfälle nicht.',5000);}catch(e){}}
+  syncWatch(true);render();
+  toast(on?'Wächter an: alle '+set.watchH+' Std. werden deine gemerkten Proxys geprüft.':'Wächter aus.');
 }
 
 /* ================= Blätter ================= */
@@ -511,17 +617,22 @@ async function settingsSheet(){
     '<div class="srow"><div class="sl"><b>Gleichzeitig testen</b><span id="parV">'+set.par+'</span></div><input type="range" id="parR" min="1" max="100" step="1" value="'+set.par+'" aria-label="Gleichzeitig"><small>Im WLAN gehen 30 bis 60 gut. Im Mobilnetz lieber weniger.</small></div>'+
     '<div class="srow line"><div><b>Anonymität prüfen</b><br><small>Schaut, ob der Proxy deine echte IP verrät</small></div><input type="checkbox" class="sw" id="anon"'+(set.anon?' checked':'')+' aria-label="Anonymität prüfen"></div>'+
     '<div class="srow line"><div><b>HTTPS prüfen</b><br><small>Klappen verschlüsselte Seiten über den Proxy?</small></div><input type="checkbox" class="sw" id="https"'+(set.https?' checked':'')+' aria-label="HTTPS prüfen"></div>'+
+    '<div class="srow"><b>Seiten-Check</b><div class="chips">'+SITES.map(function(q){return '<button class="chip" data-act="setsite" data-k="'+q.id+'" aria-pressed="'+(set.sites.indexOf(q.id)>=0)+'">'+q.name+'</button>';}).join('')+'</div><small>Prüft bei jedem funktionierenden Proxy, ob diese Seiten aufgehen. Je mehr du wählst, desto länger dauert der Test.</small></div>'+
+    '<div class="srow"><b>Durchläufe pro Proxy</b><div class="chips">'+[1,3,5].map(function(v){return '<button class="chip" data-act="setrounds" data-k="'+v+'" aria-pressed="'+(set.rounds===v)+'">'+v+'×</button>';}).join('')+'</div><small>Bei 3× siehst du z. B. „2/3“, wenn der Proxy zwischendurch aussetzt. Der Ping ist dann der Durchschnitt.</small></div>'+
+    '<div class="srow line"><div><b>Tempo messen</b><br><small>Lädt pro funktionierendem Proxy 1 MB. Kostet Datenvolumen, lieber im WLAN.</small></div><input type="checkbox" class="sw" id="speed"'+(set.speed?' checked':'')+' aria-label="Tempo messen"></div>'+
+    '<div class="srow"><b>Startseite im Proxy-Browser</b><input type="text" id="home" inputmode="url" autocapitalize="off" spellcheck="false" value="'+esc(set.home)+'"></div>'+
     '<div class="srow"><b>Eigene Test-Seite</b><input type="text" id="target" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="z. B. https://www.google.de" value="'+esc(set.target)+'"><small>Leer lassen, wenn egal. Sonst prüft Fox Proxy zusätzlich, ob genau diese Seite über den Proxy aufgeht.</small></div>'+
-    '<div class="srow"><b>Kopier-Format</b><div class="chips">'+fm('plain','ip:port')+fm('url','typ://ip:port')+'</div><small>Mit Anmeldung: ip:port:name:passwort bzw. typ://name:passwort@ip:port</small></div>'+
+    '<div class="srow"><b>Kopier-Format</b><div class="chips">'+fm('plain','ip:port')+fm('url','typ://ip:port')+fm('at','name:pw@ip:port')+fm('json','JSON')+'</div><small>Mit Anmeldung wird es ip:port:name:passwort bzw. typ://name:passwort@ip:port. JSON enthält auch Ping, Land und Tempo.</small></div>'+
     (isNative()?'<button class="srow" style="border:0;text-align:left" data-act="upd"><b>App-Update</b><small>'+(appVer?'Version '+appVer.code+' · ':'')+'Tippen zum Prüfen'+(upd?' · Neu: '+upd.ver:'')+'</small></button>'+
     '<div class="srow line"><div><b>Updates automatisch suchen</b><br><small>Die Installation bestätigst du selbst</small></div><input type="checkbox" class="sw" id="autoUpd"'+(set.autoUpd?' checked':'')+' aria-label="Updates automatisch suchen"></div>':'')+
     '<div class="srow"><b>Sicher bleiben</b><small>Fremde Gratis-Proxys können alles mitlesen, was nicht über HTTPS läuft, und manche verändern Seiten. Gib über solche Proxys keine Passwörter oder Bankdaten ein. Nutze nur Proxys, die dir gehören oder die du nutzen darfst.</small></div>'+
-    '<div class="srow"><b>So wird getestet</b><small>Fox Proxy verbindet sich direkt mit dem Proxy und fragt darüber ip-api.com (IP und Land), httpbin.org (Anonymität) und api.ipify.org (HTTPS) ab. Deine echte IP holt es ohne Proxy von api.ipify.org.</small></div>'+
+    '<div class="srow"><b>So wird getestet</b><small>Fox Proxy verbindet sich direkt mit dem Proxy und fragt darüber ip-api.com (IP und Land), httpbin.org (Anonymität) und api.ipify.org (HTTPS) ab. Tempo misst es mit speed.cloudflare.com (zur Not speedtest.tele2.net). Deine echte IP holt es ohne Proxy von api.ipify.org.</small></div>'+
     '<p class="hint" style="text-align:center">Fox Proxy · Design by <b style="color:var(--accent)">Mr.Fox</b></p>');
   $('#toR').addEventListener('input',function(e){set.timeout=+e.target.value;$('#toV').textContent=set.timeout+' s';saveSet();});
   $('#parR').addEventListener('input',function(e){set.par=+e.target.value;$('#parV').textContent=set.par;saveSet();});
   $('#target').addEventListener('change',function(e){var v=e.target.value.trim();if(v&&!/^https?:\/\//i.test(v))v='https://'+v;set.target=v;e.target.value=v;saveSet();});
-  ['anon','https','autoUpd'].forEach(function(k){var el=$('#'+k);if(el)el.addEventListener('change',function(e){set[k]=e.target.checked;saveSet();});});
+  $('#home').addEventListener('change',function(e){var v=e.target.value.trim()||'https://www.google.com/';if(!/^https?:\/\//i.test(v))v='https://'+v;set.home=v;e.target.value=v;saveSet();});
+  ['anon','https','autoUpd','speed'].forEach(function(k){var el=$('#'+k);if(el)el.addEventListener('change',function(e){set[k]=e.target.checked;saveSet();});});
 }
 var SRC=[
   {id:'mono',name:'monosans',info:'Wird ständig neu geprüft, eher wenige tote',base:'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/',files:{http:'http.txt',socks4:'socks4.txt',socks5:'socks5.txt'}},
@@ -529,21 +640,30 @@ var SRC=[
   {id:'speedx',name:'TheSpeedX',info:'Große Sammlung, viele tote dabei',base:'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/',files:{http:'http.txt',socks4:'socks4.txt',socks5:'socks5.txt'}},
   {id:'vakhov',name:'vakhov',info:'Kleinere frische Liste',base:'https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/',files:{http:'http.txt',socks5:'socks5.txt'}}
 ];
-var free=Object.assign({src:{mono:1,fly:1},types:{http:1,socks5:1},max:300,mode:'replace'},load('fp-free',{}));
+var free=Object.assign({src:{mono:1,fly:1},types:{http:1,socks5:1},max:300,mode:'replace',cc:''},load('fp-free',{}));
 function freeSheet(){
   function c(grp,k,t,on){return '<button class="chip" data-act="freetog" data-g="'+grp+'" data-k="'+k+'" aria-pressed="'+!!on+'">'+t+'</button>';}
   function m(v,t){return '<button class="chip" data-act="freemax" data-k="'+v+'" aria-pressed="'+(free.max===v)+'">'+t+'</button>';}
   openSheet('<h3>Gratis-Proxys holen</h3><p class="hint" style="margin:0">Lädt frische öffentliche Listen von GitHub. Danach testest du sie wie gewohnt. Bei Gratis-Proxys geht meist nur ein kleiner Teil.</p>'+
     '<div class="srow"><b>Quellen</b>'+SRC.map(function(q){return '<label class="srow line" style="padding:6px 0;background:none"><div><b>'+q.name+'</b><br><small>'+q.info+'</small></div><input type="checkbox" class="sw" data-act="freesrc" data-k="'+q.id+'"'+(free.src[q.id]?' checked':'')+'></label>';}).join('')+'</div>'+
     '<div class="srow"><b>Arten</b><div class="chips">'+c('types','http','HTTP',free.types.http)+c('types','socks4','SOCKS4',free.types.socks4)+c('types','socks5','SOCKS5',free.types.socks5)+'</div></div>'+
+    '<div class="srow"><b>Land</b><div class="chips">'+['','DE','AT','CH','NL','FR','GB','US','PL'].map(function(k){return '<button class="chip" data-act="freecc" data-k="'+k+'" aria-pressed="'+(free.cc===k)+'">'+(k?flag(k)+' '+k:'Alle')+'</button>';}).join('')+'</div>'+
+    '<input type="text" id="freeCc" maxlength="2" autocapitalize="characters" placeholder="Anderes Land, z. B. IT" value="'+(['','DE','AT','CH','NL','FR','GB','US','PL'].indexOf(free.cc)<0?esc(free.cc):'')+'" style="text-transform:uppercase">'+
+    '<small>Mit Land gehen nur monosans und proxifly, die anderen Listen kennen kein Land. Nach dem Test filtert Fox Proxy auf das echte Land.</small></div>'+
     '<div class="srow"><b>Wie viele nehmen?</b><div class="chips">'+m(100,'100')+m(300,'300')+m(1000,'1000')+m(3000,'3000')+m(0,'Alle')+'</div><small>Zufällig gemischt. 300 dauern mit 30 gleichzeitig und 8 s Zeitlimit etwa 1 bis 2 Minuten.</small></div>'+
     '<div class="srow"><b>Ins Feld</b><div class="chips"><button class="chip" data-act="freemode" data-k="replace" aria-pressed="'+(free.mode==='replace')+'">Ersetzen</button><button class="chip" data-act="freemode" data-k="add" aria-pressed="'+(free.mode==='add')+'">Dazu tun</button></div></div>'+
     '<div class="note">Öffentliche Proxys gehören Fremden. Sie können mitlesen, was nicht über HTTPS läuft. Darüber also keine Passwörter oder Bankdaten.</div>'+
     '<button class="btn pri wide" data-act="freego" data-k="test">'+ic('play')+'Laden und gleich testen</button><button class="btn wide" data-act="freego">Nur laden</button>');
 }
 async function freeLoad(andTest){
-  var jobs=[];
-  SRC.forEach(function(q){if(!free.src[q.id])return;Object.keys(q.files).forEach(function(t){if(free.types[t])jobs.push({url:q.base+q.files[t],type:t,name:q.name});});});
+  var jobs=[],cc=free.cc;
+  SRC.forEach(function(q){if(!free.src[q.id])return;
+    if(cc){
+      if(q.id==='fly')jobs.push({url:'https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/countries/'+cc+'/data.txt',type:'',name:q.name});
+      else if(q.id==='mono')jobs.push({url:'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies.json',type:'',json:1,name:q.name});
+      return;}
+    Object.keys(q.files).forEach(function(t){if(free.types[t])jobs.push({url:q.base+q.files[t],type:t,name:q.name});});});
+  if(cc&&!jobs.length){toast('Für ein Land bitte monosans oder proxifly einschalten.');return;}
   if(!jobs.length){toast('Wähle mindestens eine Quelle und eine Art.');return;}
   var bs=document.querySelectorAll('[data-act="freego"]');Array.prototype.forEach.call(bs,function(b){b.disabled=true;});
   var b0=bs[andTest?0:1];if(b0)b0.innerHTML='<span class="spin"></span> Lade '+jobs.length+' Listen …';
@@ -551,7 +671,14 @@ async function freeLoad(andTest){
   await Promise.all(jobs.map(async function(j){
     try{
       var t=P?(await P.fetchText({url:j.url})).text:await (await fetchT(j.url,{},20000)).text();
-      String(t).split(/\r?\n/).forEach(function(l){l=l.trim();if(!l)return;all.push(/:\/\//.test(l)?l:j.type+'://'+l);});
+      if(j.json){var arr=[];try{arr=JSON.parse(t);}catch(x){}
+        arr.forEach(function(o){var g=o.geolocation&&o.geolocation.country&&o.geolocation.country.iso_code;if(g!==cc)return;
+          var ty=TYPES[String(o.protocol||'').toLowerCase()];if(!ty||!free.types[ty])return;
+          all.push(ty+'://'+(o.username?encodeURIComponent(o.username)+':'+encodeURIComponent(o.password||'')+'@':'')+o.host+':'+o.port);});
+        return;}
+      String(t).split(/\r?\n/).forEach(function(l){l=l.trim();if(!l)return;
+        if(!j.type){var sc=(l.match(/^([a-z0-9]+):\/\//i)||[])[1];var ty=TYPES[String(sc||'').toLowerCase()];if(!ty||!free.types[ty])return;all.push(l);return;}
+        all.push(/:\/\//.test(l)?l:j.type+'://'+l);});
     }catch(e){fails++;}
   }));
   var items=parse(all.join('\n'),'auto');
@@ -565,7 +692,7 @@ async function freeLoad(andTest){
   save('fp-in',inText);
   toast(num(items.length)+' von '+num(total)+' Proxys geholt'+(fails?' ('+fails+' Listen gingen nicht)':'')+'.',4500);
   if(tab!=='test')go('test');else render();
-  if(andTest){var its=parse(inText,set.type);list=its;sel={};selMode=false;flt={st:'all',sort:'ping',cc:'',https:false,anon:false,max:0};shown=150;persist();startRun(list);}
+  if(andTest){var its=parse(inText,set.type);list=its;sel={};selMode=false;flt={st:'all',sort:'ping',cc:'',https:false,anon:false,max:0};shown=150;if(cc)flt.cc=cc;persist();startRun(list);}
 }
 function ownSheet(){
   var o=load('fp-own',{type:'http'});
@@ -585,7 +712,7 @@ function ownAdd(andTest){
   if(!port||port>65535){toast('Bitte einen gültigen Port eintragen (1 bis 65535).');return;}
   var x={type:$('#sheet').dataset.otype||'http',host:host,port:port,user:($('#oUser').value||'').trim(),pass:$('#oPass').value||'',st:'wait',r:null};
   save('fp-own',{type:x.type});
-  if($('#oFav').checked&&!isFav(x)){favs.unshift(JSON.parse(JSON.stringify(x)));persist();}
+  if($('#oFav').checked&&!isFav(x)){favs.unshift(JSON.parse(JSON.stringify(x)));persist();syncWatch(false);}
   closeSheet();
   if(andTest){list=[x].concat(list.filter(function(y){return keyOf(y)!==keyOf(x);}));persist();go('res');startRun([list[0]]);}
   else{addText(fmt(x,'url'));}
@@ -663,6 +790,8 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('change',function(e){
   if(e.target.dataset&&e.target.dataset.act==='freesrc'){var k=e.target.dataset.k;if(e.target.checked)free.src[k]=1;else delete free.src[k];save('fp-free',free);return;}
+  if(e.target.id==='freeCc'){var v=String(e.target.value||'').trim().toUpperCase();free.cc=/^[A-Z]{2}$/.test(v)?v:'';save('fp-free',free);Array.prototype.forEach.call(document.querySelectorAll('[data-act="freecc"]'),function(c){c.setAttribute('aria-pressed',String(c.dataset.k===free.cc));});return;}
+  if(e.target.id==='watchOn'){setWatchOn(e.target.checked);return;}
   if(e.target.id==='fsort'){flt.sort=e.target.value;render();}
   else if(e.target.id==='fcc'){flt.cc=e.target.value;shown=150;render();}
   else if(e.target.id==='fileIn'){var f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
@@ -702,6 +831,7 @@ document.addEventListener('click',async function(e){
     case 'freetog':{var g=b.dataset.g,k=b.dataset.k;if(free[g][k])delete free[g][k];else free[g][k]=1;b.setAttribute('aria-pressed',String(!!free[g][k]));save('fp-free',free);break;}
     case 'freemax':free.max=+b.dataset.k;save('fp-free',free);Array.prototype.forEach.call(document.querySelectorAll('[data-act="freemax"]'),function(c){c.setAttribute('aria-pressed',String(+c.dataset.k===free.max));});break;
     case 'freemode':free.mode=b.dataset.k;save('fp-free',free);Array.prototype.forEach.call(document.querySelectorAll('[data-act="freemode"]'),function(c){c.setAttribute('aria-pressed',String(c.dataset.k===free.mode));});break;
+    case 'freecc':free.cc=b.dataset.k;save('fp-free',free);var fi=$('#freeCc');if(fi)fi.value='';Array.prototype.forEach.call(document.querySelectorAll('[data-act="freecc"]'),function(c){c.setAttribute('aria-pressed',String(c.dataset.k===free.cc));});break;
     case 'freego':freeLoad(b.dataset.k==='test');break;
     case 'takefav':if(!favs.length){toast('Du hast noch keine Proxys gemerkt.');break;}addText(favs.map(function(x){return fmt(x,'url');}).join('\n'));break;
     case 'myip':myIp='';render();await getMyIp(true);render();if(!myIp)toast('IP konnte nicht ermittelt werden. Bist du online?');break;
@@ -710,11 +840,11 @@ document.addEventListener('click',async function(e){
     case 'fst':flt.st=b.dataset.k;shown=150;render();break;
     case 'ftog':flt[b.dataset.k]=!flt[b.dataset.k];shown=150;render();break;
     case 'more':shown+=300;render();break;
-    case 'copyf':{var it=curItems();if(!it.length){toast('Nichts zum Kopieren.');break;}copyText(it.map(function(x){return fmt(x);}).join('\n'),it.length+' Proxys kopiert.');break;}
-    case 'savef':{var it2=curItems();if(!it2.length){toast('Nichts zum Speichern.');break;}var txt2=it2.map(function(x){return fmt(x);}).join('\n')+'\n';
-      if(P){try{var sv=await P.saveText({name:'proxys_'+stamp()+'.txt',text:txt2});toast('Gespeichert in '+sv.path,5000);}catch(x){toast('Speichern ging nicht: '+errText(x));}}
-      else{var bl=new Blob([txt2],{type:'text/plain'}),al=document.createElement('a');al.href=URL.createObjectURL(bl);al.download='proxys_'+stamp()+'.txt';al.click();}break;}
-    case 'sharef':{var it3=curItems();if(!it3.length){toast('Nichts zum Teilen.');break;}var txt3=it3.map(function(x){return fmt(x);}).join('\n');
+    case 'copyf':{var it=curItems();if(!it.length){toast('Nichts zum Kopieren.');break;}copyText(fmtList(it),it.length+' Proxys kopiert.');break;}
+    case 'savef':{var it2=curItems();if(!it2.length){toast('Nichts zum Speichern.');break;}var txt2=fmtList(it2)+'\n',ext=set.fmt==='json'?'.json':'.txt';
+      if(P){try{var sv=await P.saveText({name:'proxys_'+stamp()+ext,text:txt2});toast('Gespeichert in '+sv.path,5000);}catch(x){toast('Speichern ging nicht: '+errText(x));}}
+      else{var bl=new Blob([txt2],{type:'text/plain'}),al=document.createElement('a');al.href=URL.createObjectURL(bl);al.download='proxys_'+stamp()+ext;al.click();}break;}
+    case 'sharef':{var it3=curItems();if(!it3.length){toast('Nichts zum Teilen.');break;}var txt3=fmtList(it3);
       if(P)P.shareText({text:txt3}).catch(function(){});else if(navigator.share)navigator.share({text:txt3}).catch(function(){});else copyText(txt3);break;}
     case 'retest':startRun(curItems());break;
     case 'deldead':{var nb=list.filter(function(x){return x.st==='bad';}).length;list=list.filter(function(x){return x.st!=='bad';});persist();if(flt.st==='bad')flt.st='all';render();toast(nb+' tote Proxys entfernt.');break;}
@@ -729,15 +859,22 @@ document.addEventListener('click',async function(e){
     case 'selall':sel={};filtered().forEach(function(o){sel[keyOf(o.x)]=1;});render();break;
     case 'selnone':sel={};render();break;
     case 'open':{var x=pick(b.dataset.l,i);if(x)detail(x,b.dataset.l,i);break;}
+    case 'browse':{var xb=pick(b.dataset.l,i);if(xb)browse(xb);break;}
+    case 'speed1':{var xs=pick(b.dataset.l,i);if(xs)speedOne(xs,b.dataset.l,i,b);break;}
+    case 'qr1':{var xq=pick(b.dataset.l,i);if(xq)qrSheet(xq);break;}
     case 'copy1':{var x1=pick(b.dataset.l,i);if(x1)copyText(fmt(x1));break;}
     case 'test1':{var x2=pick(b.dataset.l,i);if(!x2)break;closeSheet();startRun([x2]);break;}
     case 'fav1':{var x3=pick(b.dataset.l,i);if(!x3)break;var k3=keyOf(x3);
       if(isFav(x3)){favs=favs.filter(function(f){return keyOf(f)!==k3;});toast('Nicht mehr gemerkt.');}
       else{favs.unshift(JSON.parse(JSON.stringify(x3)));toast('Gemerkt.');}
-      persist();closeSheet();render();break;}
-    case 'del1':{if(b.dataset.l==='fav')favs.splice(i,1);else list.splice(i,1);persist();closeSheet();render();break;}
+      persist();syncWatch(false);closeSheet();render();break;}
+    case 'del1':{if(b.dataset.l==='fav')favs.splice(i,1);else list.splice(i,1);persist();syncWatch(false);closeSheet();render();break;}
+    case 'watchh':set.watchH=+b.dataset.k;saveSet();syncWatch(true);render();break;
+    case 'watchnow':if(P){P.watchNow().then(function(){toast('Läuft im Hintergrund. Ergebnis kommt beim nächsten Öffnen oder als Mitteilung.',5000);}).catch(function(e){toast(errText(e));});}break;
     case 'favtest':startRun(favs);break;
-    case 'favcopy':copyText(favs.map(function(x){return fmt(x);}).join('\n'),favs.length+' Proxys kopiert.');break;
+    case 'favcopy':copyText(fmtList(favs),favs.length+' Proxys kopiert.');break;
+    case 'setsite':{var sk=b.dataset.k,si=set.sites.indexOf(sk);if(si>=0)set.sites.splice(si,1);else set.sites.push(sk);saveSet();b.setAttribute('aria-pressed',String(si<0));break;}
+    case 'setrounds':set.rounds=+b.dataset.k;saveSet();Array.prototype.forEach.call(document.querySelectorAll('[data-act="setrounds"]'),function(c){c.setAttribute('aria-pressed',String(+c.dataset.k===set.rounds));});break;
     case 'setfmt':set.fmt=b.dataset.k;saveSet();Array.prototype.forEach.call(document.querySelectorAll('[data-act="setfmt"]'),function(c){c.setAttribute('aria-pressed',String(c.dataset.k===set.fmt));});break;
     case 'upd':closeSheet();checkUpdate(true);break;
     case 'updgo':doUpdate();break;
@@ -749,6 +886,12 @@ Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(
 render();
 setTimeout(function(){$('#splash').classList.add('hide');},900);
 if(P&&!myIp)getMyIp().then(function(){if(tab==='test')render();});
+if(P){
+  try{P.addListener('shared',function(e){handleShared(e&&e.text);});}catch(e){}
+  P.getShared().then(function(r){if(r&&r.text)handleShared(r.text);}).catch(function(){});
+  pullWatch();syncWatch(false);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)pullWatch();});
+}
 if(isNative()&&set.autoUpd){
   var lastU=0;try{lastU=Number(localStorage.getItem('fp-upd-t')||0);}catch(e){}
   if(Date.now()-lastU>6*3600e3){try{localStorage.setItem('fp-upd-t',String(Date.now()));}catch(e){}setTimeout(function(){checkUpdate(false);},3000);}
