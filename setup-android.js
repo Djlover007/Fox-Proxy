@@ -23,7 +23,7 @@ const pkg = (fs.readFileSync(generated, 'utf8').match(/^\s*package\s+([\w.]+)\s*
 if (!pkg) fail('Paketname nicht lesbar');
 console.log('Android-Paket: ' + pkg);
 
-for (const f of ['MainActivity.java', 'ProxyPlugin.java', 'UpdatePlugin.java']) {
+for (const f of ['MainActivity.java', 'ProxyPlugin.java', 'ProxyCore.java', 'ProxyWorker.java', 'UpdatePlugin.java']) {
   const src = fs.readFileSync(f, 'utf8').replace(/^\s*package\s+[\w.]+\s*;/m, 'package ' + pkg + ';');
   fs.writeFileSync(path.join(dir, f), src);
   console.log('kopiert: ' + f);
@@ -35,7 +35,8 @@ let xml = fs.readFileSync(manifest, 'utf8');
 const perms = [
   '<uses-permission android:name="android.permission.INTERNET" />',
   '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',
-  '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />'
+  '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />',
+  '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
 ];
 const missing = perms.filter(p => !xml.includes(p.match(/android:name="([^"]+)"/)[1]));
 if (missing.length) xml = xml.replace('</manifest>', missing.map(p => '    ' + p + '\n').join('') + '</manifest>');
@@ -45,6 +46,24 @@ if (!xml.includes('foxupdate')) {
     '        <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/fox_paths" />\n' +
     '    </provider>\n    </application>');
   console.log('Dateifreigabe eingetragen');
+}
+// Teilen-Ziel: Text oder .txt-Datei "an Fox Proxy teilen"
+if (!xml.includes('android.intent.action.SEND')) {
+  const filters =
+    '        <intent-filter>\n' +
+    '            <action android:name="android.intent.action.SEND" />\n' +
+    '            <category android:name="android.intent.category.DEFAULT" />\n' +
+    '            <data android:mimeType="text/*" />\n' +
+    '        </intent-filter>\n' +
+    '        <intent-filter>\n' +
+    '            <action android:name="android.intent.action.VIEW" />\n' +
+    '            <category android:name="android.intent.category.DEFAULT" />\n' +
+    '            <data android:scheme="content" android:mimeType="text/plain" />\n' +
+    '        </intent-filter>\n';
+  const i = xml.indexOf('</activity>');
+  if (i < 0) fail('</activity> im Manifest nicht gefunden');
+  xml = xml.slice(0, i) + filters + '        ' + xml.slice(i);
+  console.log('Teilen-Ziel eingetragen');
 }
 if (!xml.includes('usesCleartextTraffic')) xml = xml.replace('<application', '<application\n        android:usesCleartextTraffic="true"');
 if (!xml.includes('requestLegacyExternalStorage')) xml = xml.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"');
@@ -75,6 +94,15 @@ if (!g.includes('fox-debug.keystore')) {
   if (g2 === g) fail('android { } in build.gradle nicht gefunden');
   g = g2;
   console.log('Signierschluessel fest eingetragen');
+}
+// Zusaetzliche Bibliotheken: Proxy fuer den eingebauten Browser, Hintergrund-Pruefung
+const deps = ["implementation 'androidx.webkit:webkit:1.11.0'", "implementation 'androidx.work:work-runtime:2.9.1'"];
+for (const d of deps) {
+  if (g.includes(d)) continue;
+  const g2 = g.replace(/^dependencies\s*\{\s*\n/m, m => m + '    ' + d + '\n');
+  if (g2 === g) fail('dependencies { } in build.gradle nicht gefunden');
+  g = g2;
+  console.log('Abhaengigkeit: ' + d);
 }
 const bn = process.env.BUILD_NUMBER;
 if (bn) {
