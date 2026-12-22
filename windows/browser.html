@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Fox Proxy – Browser</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.4 "Segoe UI",system-ui,sans-serif;background:#fff;color:#1c1a17}
+body{display:flex;flex-direction:column}
+.bar{display:flex;gap:6px;align-items:center;padding:8px;background:#f7f5f2;border-bottom:1px solid #e7e1d9}
+.bar button{border:0;background:transparent;font-size:18px;width:36px;height:34px;border-radius:9px;cursor:pointer;color:#1c1a17}
+.bar button:hover{background:#ece6de}
+.bar input{flex:1;height:34px;border:1px solid #ddd5cb;border-radius:10px;padding:0 12px;font:inherit;outline:none}
+.bar input:focus{border-color:#F57C1F;box-shadow:0 0 0 3px #f57c1f33}
+.via{background:#F57C1F;color:#fff;font-weight:600;font-size:12px;padding:4px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{height:3px;background:transparent}
+.prog i{display:block;height:100%;width:0;background:#F57C1F;transition:width .2s}
+webview{flex:1;width:100%}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="back" title="Zurück">‹</button>
+  <button id="fwd" title="Vor">›</button>
+  <button id="reload" title="Neu laden">↻</button>
+  <input id="url" spellcheck="false" autocomplete="off">
+</div>
+<div class="via" id="via"></div>
+<div class="prog"><i id="pg"></i></div>
+<webview id="wv" allowpopups></webview>
+<script>
+var q=new URLSearchParams(location.search),wv=document.getElementById('wv'),url=document.getElementById('url'),pg=document.getElementById('pg');
+document.getElementById('via').textContent='Über Proxy '+(q.get('via')||'');
+wv.setAttribute('partition',q.get('part'));
+wv.setAttribute('src',q.get('url')||'https://www.google.com/');
+url.value=q.get('url')||'';
+function go(){var u=url.value.trim();if(!u)return;
+  if(!/^[a-z]+:\/\//i.test(u))u=(/\./.test(u)&&!/\s/.test(u))?'https://'+u:'https://www.google.com/search?q='+encodeURIComponent(u);
+  wv.loadURL(u);wv.focus();}
+url.addEventListener('keydown',function(e){if(e.key==='Enter')go();});
+url.addEventListener('focus',function(){url.select();});
+document.getElementById('back').onclick=function(){if(wv.canGoBack())wv.goBack();};
+document.getElementById('fwd').onclick=function(){if(wv.canGoForward())wv.goForward();};
+document.getElementById('reload').onclick=function(){wv.reload();};
+wv.addEventListener('did-navigate',function(e){if(document.activeElement!==url)url.value=e.url;});
+wv.addEventListener('did-navigate-in-page',function(e){if(e.isMainFrame&&document.activeElement!==url)url.value=e.url;});
+wv.addEventListener('page-title-updated',function(e){document.title=e.title+' – Fox Proxy';});
+wv.addEventListener('did-start-loading',function(){pg.style.width='30%';});
+wv.addEventListener('did-stop-loading',function(){pg.style.width='100%';setTimeout(function(){pg.style.width='0';},300);});
+wv.addEventListener('did-fail-load',function(e){if(e.errorCode===-3||!e.isMainFrame)return;
+  wv.executeJavaScript('document.body.innerHTML='+JSON.stringify('<div style="font:16px Segoe UI,sans-serif;padding:40px;color:#333"><h2>Seite ging nicht auf</h2><p>Über diesen Proxy kam keine Antwort ('+e.errorDescription+').</p></div>')).catch(function(){});});
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "fox-proxy",
+  "productName": "Fox Proxy",
+  "version": "1.0.0",
+  "description": "Proxys testen – Design by Mr.Fox",
+  "author": "Mr.Fox",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "de.foxproxy.app",
+    "productName": "Fox Proxy",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "core.js",
+      "browser.html",
+      "icon.png",
+      "app/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "FoxProxy-Setup.exe",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Fox Proxy",
+      "runAfterFinish": true
+    }
+  }
+}

@@ -503,9 +503,9 @@ function renderFav(){
   }
   function wh(v){return '<button class="chip" data-act="watchh" data-k="'+v+'" aria-pressed="'+(set.watchH===v)+'">'+v+' Std.</button>';}
   h+='<h2>Gemerkte Proxys</h2>';
-  h+='<div class="box" style="gap:10px"><div class="srow line" style="padding:0;background:none"><div><b>Automatisch prüfen</b><br><small>Auch wenn die App zu ist. Meldet sich, wenn einer ausfällt oder wieder geht.</small></div><input type="checkbox" class="sw" id="watchOn"'+(set.watch?' checked':'')+' aria-label="Automatisch prüfen"></div>'+
+  h+='<div class="box" style="gap:10px"><div class="srow line" style="padding:0;background:none"><div><b>Automatisch prüfen</b><br><small>'+(window.FOX_WIN?'Solange Fox Proxy läuft, auch versteckt im Infobereich unten rechts. Startet dann mit Windows.':'Auch wenn die App zu ist.')+' Meldet sich, wenn einer ausfällt oder wieder geht.</small></div><input type="checkbox" class="sw" id="watchOn"'+(set.watch?' checked':'')+' aria-label="Automatisch prüfen"></div>'+
     (set.watch?'<div class="chips">'+wh(1)+wh(3)+wh(6)+wh(12)+'</div><div class="row" style="align-items:center;justify-content:space-between"><small class="hint">'+(set.watchLast?'Zuletzt geprüft: '+new Date(set.watchLast).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Noch nicht im Hintergrund geprüft')+'</small><button class="btn sm" data-act="watchnow">Jetzt im Hintergrund</button></div>':'')+
-    '<small class="hint">Android entscheidet den genauen Zeitpunkt selbst, um Akku zu sparen. Es kann also auch mal etwas später sein.</small></div>';
+    (window.FOX_WIN?'':'<small class="hint">Android entscheidet den genauen Zeitpunkt selbst, um Akku zu sparen. Es kann also auch mal etwas später sein.</small>')+'</div>';
   h+='<div class="tools"><button class="btn sm pri" data-act="favtest"'+(run?' disabled':'')+'>'+ic('redo')+'Alle testen</button><button class="btn sm" data-act="favcopy">'+ic('copy')+'Alle kopieren</button></div><div class="list">';
   favs.forEach(function(x,i){h+=card(x,i,'fav');});
   $('#main').innerHTML=h+'</div></div>';
@@ -740,7 +740,7 @@ async function checkUpdate(manual){
     var r=await fetchT('https://api.github.com/repos/'+REPO+'/releases/latest',{headers:{'Accept':'application/vnd.github+json'}},12000);
     if(!r.ok)throw new Error('GitHub '+r.status);
     var j=await r.json(),m=String(j.tag_name||'').match(/(\d+)\s*$/),ver=m?parseInt(m[1],10):0;
-    var asset=(j.assets||[]).filter(function(a){return /\.apk$/i.test(a.name);})[0];
+    var asset=(j.assets||[]).filter(function(a){return (window.FOX_WIN?/\.exe$/i:/\.apk$/i).test(a.name);})[0];
     if(!asset)throw new Error('keine APK im Release');
     if(appVer&&ver>appVer.code){
       upd={ver:ver,url:asset.browser_download_url,size:asset.size,done:false,notes:String(j.body||'').split(/\r?\n/).map(function(l){return l.replace(/^[\s*•-]+/,'').trim();}).filter(function(l){return l&&!/^(co-authored-by|claude-session)/i.test(l)&&!/^https?:/.test(l);})};
@@ -845,7 +845,7 @@ document.addEventListener('click',async function(e){
       if(P){try{var sv=await P.saveText({name:'proxys_'+stamp()+ext,text:txt2});toast('Gespeichert in '+sv.path,5000);}catch(x){toast('Speichern ging nicht: '+errText(x));}}
       else{var bl=new Blob([txt2],{type:'text/plain'}),al=document.createElement('a');al.href=URL.createObjectURL(bl);al.download='proxys_'+stamp()+ext;al.click();}break;}
     case 'sharef':{var it3=curItems();if(!it3.length){toast('Nichts zum Teilen.');break;}var txt3=fmtList(it3);
-      if(P)P.shareText({text:txt3}).catch(function(){});else if(navigator.share)navigator.share({text:txt3}).catch(function(){});else copyText(txt3);break;}
+      if(P)P.shareText({text:txt3}).then(function(r){if(r&&r.copied)toast(it3.length+' Proxys in die Zwischenablage kopiert.');}).catch(function(){});else if(navigator.share)navigator.share({text:txt3}).catch(function(){});else copyText(txt3);break;}
     case 'retest':startRun(curItems());break;
     case 'deldead':{var nb=list.filter(function(x){return x.st==='bad';}).length;list=list.filter(function(x){return x.st!=='bad';});persist();if(flt.st==='bad')flt.st='all';render();toast(nb+' tote Proxys entfernt.');break;}
     case 'fmax':flt.max=+b.dataset.k;shown=150;render();break;
@@ -886,7 +886,12 @@ Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(
 render();
 setTimeout(function(){$('#splash').classList.add('hide');},900);
 if(P&&!myIp)getMyIp().then(function(){if(tab==='test')render();});
+document.addEventListener('dragover',function(e){e.preventDefault();});
+document.addEventListener('drop',function(e){e.preventDefault();var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;
+  if(f.size>8*1048576){toast('Datei ist zu groß (max. 8 MB).');return;}
+  var rd=new FileReader();rd.onload=function(){handleShared(String(rd.result||''));};rd.readAsText(f);});
 if(P){
+  try{P.addListener('watchDone',function(){pullWatch();});}catch(e){}
   try{P.addListener('shared',function(e){handleShared(e&&e.text);});}catch(e){}
   P.getShared().then(function(r){if(r&&r.text)handleShared(r.text);}).catch(function(){});
   pullWatch();syncWatch(false);
