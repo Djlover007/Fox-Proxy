@@ -49,6 +49,8 @@ public class ProxyCore {
     static String SPEED1 = "https://speed.cloudflare.com/__down?bytes=";
     static String SPEED2 = "http://speedtest.tele2.net/1MB.zip";
 
+    static String HTML = "http://example.com/";
+
     static final Set<Socket> open = Collections.newSetFromMap(new ConcurrentHashMap<Socket, Boolean>());
     static volatile int gen = 0;
     private static final ExecutorService side = Executors.newCachedThreadPool();
@@ -190,9 +192,19 @@ public class ProxyCore {
             try {
                 Resp h = request(p, TLS_URL, to, 4096, false);
                 r.put("https", h.code == 200);
+                if (h.code == 200) r.put("cert", "ok");
             } catch (Exception e) {
                 r.put("https", false);
+                if (certErr(e)) r.put("cert", "bad");
             }
+        }
+
+        // Manipulations-Check: bekannte einfache Seite muss unveraendert ankommen
+        if (a.optBoolean("tamper", false) && myGen == gen) {
+            try {
+                Resp h = request(p, HTML, to, 65536, false);
+                if (h.code == 200) r.put("html", htmlState(h.body));
+            } catch (Exception ignored) {}
         }
 
         // 6) Seiten-Check (parallel, nur Kopfzeilen)
@@ -229,6 +241,21 @@ public class ProxyCore {
         if (g2.code == 200 && g2.body.trim().startsWith("{")) return g2;
         if (g.code > 0) throw new PxErr("Proxy antwortet mit Fehler " + g.code);
         return null;
+    }
+
+    static boolean certErr(Throwable e) {
+        for (int i = 0; e != null && i < 8; i++, e = e.getCause()) {
+            if (e instanceof java.security.cert.CertificateException || e instanceof java.security.cert.CertPathValidatorException
+                    || String.valueOf(e.getMessage()).contains("Zertifikat passt nicht")) return true;
+        }
+        return false;
+    }
+
+    static String htmlState(String body) {
+        String b = body.toLowerCase(Locale.ROOT);
+        boolean same = b.matches("(?s).*<h1>\\s*example domain\\s*</h1>.*");
+        boolean active = b.matches("(?s).*<(script|iframe|object|embed)\\b.*");
+        return same && !active ? "ok" : "bad";
     }
 
     static JSONArray checkSites(final Px p, JSONArray sites, final int to) {

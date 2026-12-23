@@ -79,6 +79,7 @@ public class ProxyPlugin extends Plugin {
     private final ExecutorService pool = Executors.newFixedThreadPool(120);
     private String sharedText = null;
     private Dialog browser = null;
+    private LocalRelay relay = null;
 
     // ------------------------------------------------------------ Test
 
@@ -134,7 +135,19 @@ public class ProxyPlugin extends Plugin {
         final ProxyCore.Px p = ProxyCore.px(call.getData());
         final String start = call.getString("url", "https://www.google.com/");
         String scheme = p.type.startsWith("socks5") ? "socks5://" : p.type.startsWith("socks4") ? "socks4://" : "http://";
-        final String rule = scheme + (p.host.contains(":") ? "[" + p.host + "]" : p.host) + ":" + p.port;
+        String direct = scheme + (p.host.contains(":") ? "[" + p.host + "]" : p.host) + ":" + p.port;
+        if (relay != null) { relay.stop(); relay = null; }
+        if (!p.user.isEmpty() && p.type.startsWith("socks")) {
+            // WebView kann SOCKS nicht mit Anmeldung: ueber die eigene Zwischenstation
+            try {
+                relay = new LocalRelay(p);
+                direct = "http://127.0.0.1:" + relay.port();
+            } catch (Exception e) {
+                call.reject("Zwischenstation ließ sich nicht starten: " + e.getMessage());
+                return;
+            }
+        }
+        final String rule = direct;
         getActivity().runOnUiThread(() -> {
             try {
                 ProxyConfig cfg;
@@ -184,7 +197,7 @@ public class ProxyPlugin extends Plugin {
         bar.addView(reload);
 
         TextView via = new TextView(c);
-        String auth = p.user.isEmpty() ? "" : (p.type.startsWith("socks") ? " · Anmeldung bei SOCKS kann der Browser nicht" : " · mit Anmeldung");
+        String auth = p.user.isEmpty() ? "" : " · mit Anmeldung";
         via.setText("Über Proxy " + p.type.toUpperCase() + " " + p.host + ":" + p.port + auth);
         via.setTextSize(12);
         via.setTextColor(Color.WHITE);
@@ -256,6 +269,7 @@ public class ProxyPlugin extends Plugin {
         d.setOnDismissListener(di -> {
             try { wv.stopLoading(); wv.destroy(); } catch (Exception ignored) {}
             try { ProxyController.getInstance().clearProxyOverride(Runnable::run, () -> {}); } catch (Exception ignored) {}
+            if (relay != null) { relay.stop(); relay = null; }
             browser = null;
             notifyListeners("browserClosed", new JSObject());
         });
@@ -294,7 +308,15 @@ public class ProxyPlugin extends Plugin {
             cfg.put("list", call.getArray("list", new com.getcapacitor.JSArray()));
             cfg.put("timeout", call.getInt("timeout", 10000));
             cfg.put("notify", call.getBoolean("notify", true));
-            c.getSharedPreferences(ProxyWorker.PREFS, Context.MODE_PRIVATE).edit().putString("cfg", cfg.toString()).apply();
+            com.getcapacitor.JSArray exp = call.getArray("exp", new com.getcapacitor.JSArray());
+            cfg.put("exp", exp);
+            SharedPreferences.Editor ed = c.getSharedPreferences(ProxyWorker.PREFS, Context.MODE_PRIVATE).edit();
+            try {
+                SecretBox.put(c, "watch", cfg.toString());
+                ed.remove("cfg").apply();
+            } catch (Throwable e) {
+                ed.putString("cfg", cfg.toString()).apply(); // sehr altes Android ohne Keystore
+            }
             WorkManager wm = WorkManager.getInstance(c);
             if (on) {
                 Constraints cons = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
@@ -305,10 +327,53 @@ public class ProxyPlugin extends Plugin {
             } else {
                 wm.cancelUniqueWork("fox_watch");
             }
+            if (exp.length() > 0) {
+                wm.enqueueUniquePeriodicWork("fox_exp", ExistingPeriodicWorkPolicy.KEEP,
+                        new PeriodicWorkRequest.Builder(ExpiryWorker.class, 12, TimeUnit.HOURS).build());
+            } else {
+                wm.cancelUniqueWork("fox_exp");
+            }
             call.resolve();
         } catch (Exception e) {
             call.reject(String.valueOf(e.getMessage()));
         }
+    }
+
+    // ------------------------------------------------------------ Sicherer Speicher
+
+    private final ExecutorService secret = Executors.newSingleThreadExecutor();
+
+    @PluginMethod
+    public void secSet(final PluginCall call) {
+        secret.execute(() -> {
+            try {
+                SecretBox.put(getContext(), call.getString("key", ""), call.getString("value", ""));
+                call.resolve();
+            } catch (Throwable e) {
+                call.reject("Sicherer Speicher: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void secGet(final PluginCall call) {
+        secret.execute(() -> {
+            String k = call.getString("key", "");
+            JSObject o = new JSObject();
+            boolean has = SecretBox.has(getContext(), k);
+            o.put("value", "");
+            if (has) {
+                try {
+                    o.put("value", SecretBox.get(getContext(), k));
+                } catch (Throwable e) {
+                    SecretBox.setAside(getContext(), k);
+                    has = false;
+                    o.put("lost", true);
+                }
+            }
+            o.put("has", has);
+            call.resolve(o);
+        });
     }
 
     @PluginMethod
@@ -505,7 +570,7 @@ public class ProxyPlugin extends Plugin {
                 ContentResolver cr = getContext().getContentResolver();
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                v.put(MediaStore.MediaColumns.MIME_TYPE, name.endsWith(".json") ? "application/json" : "text/plain");
                 v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Fox Proxy");
                 Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (uri == null) throw new IOException("Speichern nicht möglich");

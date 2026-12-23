@@ -43,7 +43,7 @@ public class ProxyWorker extends Worker {
         Context c = getApplicationContext();
         SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         try {
-            JSONObject cfg = new JSONObject(sp.getString("cfg", "{}"));
+            JSONObject cfg = config(c);
             JSONArray list = cfg.optJSONArray("list");
             if (list == null || list.length() == 0) return Result.success();
             final int to = cfg.optInt("timeout", 10000);
@@ -106,6 +106,12 @@ public class ProxyWorker extends Worker {
         return Result.success();
     }
 
+    /** Einstellungen des Waechters, verschluesselt; alte Fassung lag offen in den Prefs. */
+    static JSONObject config(Context c) throws Exception {
+        if (SecretBox.has(c, "watch")) return new JSONObject(SecretBox.get(c, "watch"));
+        return new JSONObject(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("cfg", "{}"));
+    }
+
     private static String join(List<String> l) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < l.size() && i < 4; i++) sb.append(i > 0 ? ", " : "").append(l.get(i));
@@ -114,19 +120,23 @@ public class ProxyWorker extends Worker {
     }
 
     static void notifyUser(Context c, List<String> down, List<String> up) {
+        String title, text;
+        if (!down.isEmpty()) {
+            title = down.size() == 1 ? "Ein gemerkter Proxy geht nicht mehr" : down.size() + " gemerkte Proxys gehen nicht mehr";
+            text = join(down) + (up.isEmpty() ? "" : " · Wieder da: " + join(up));
+        } else {
+            title = up.size() == 1 ? "Ein Proxy geht wieder" : up.size() + " Proxys gehen wieder";
+            text = join(up);
+        }
+        show(c, 4711, title, text);
+    }
+
+    static void show(Context c, int id, String title, String text) {
         try {
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationChannel ch = new NotificationChannel(CHANNEL, "Proxy-Wächter", NotificationManager.IMPORTANCE_DEFAULT);
-                ch.setDescription("Meldet, wenn ein gemerkter Proxy ausfällt oder wieder geht");
+                ch.setDescription("Meldet Ausfälle und ablaufende Proxys");
                 c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
-            }
-            String title, text;
-            if (!down.isEmpty()) {
-                title = down.size() == 1 ? "Ein gemerkter Proxy geht nicht mehr" : down.size() + " gemerkte Proxys gehen nicht mehr";
-                text = join(down) + (up.isEmpty() ? "" : " · Wieder da: " + join(up));
-            } else {
-                title = up.size() == 1 ? "Ein Proxy geht wieder" : up.size() + " Proxys gehen wieder";
-                text = join(up);
             }
             Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
             PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, 7, open,
@@ -138,7 +148,7 @@ public class ProxyWorker extends Worker {
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
                     .setAutoCancel(true);
             if (pi != null) b.setContentIntent(pi);
-            NotificationManagerCompat.from(c).notify(4711, b.build());
+            NotificationManagerCompat.from(c).notify(id, b.build());
         } catch (SecurityException ignored) {
             // Keine Erlaubnis fuer Mitteilungen
         }

@@ -24,6 +24,9 @@
       "main.js",
       "preload.js",
       "core.js",
+      "localproxy.js",
+      "sysproxy.js",
+      "smoke.js",
       "browser.html",
       "icon.png",
       "app/**"

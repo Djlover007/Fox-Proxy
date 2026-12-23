@@ -18,7 +18,7 @@ function listen(prefix) {
 }
 const P = {};
 ['test', 'speed', 'stop', 'myIp', 'fetchText', 'clip', 'copy', 'shareText', 'saveText', 'openUrl', 'openBrowser',
-  'setWatch', 'watchNow', 'getWatch', 'notifyPerm', 'getShared'].forEach(m => { P[m] = call('proxy:' + m); });
+  'setWatch', 'watchNow', 'getWatch', 'notifyPerm', 'getShared', 'secSet', 'secGet', 'localStart', 'localStop', 'localStatus'].forEach(m => { P[m] = call('proxy:' + m); });
 P.addListener = listen('ev:');
 
 contextBridge.exposeInMainWorld('FOX_WIN', true);

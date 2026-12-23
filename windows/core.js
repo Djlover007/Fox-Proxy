@@ -12,6 +12,7 @@ const C = {
   TLS_URL: 'https://api.ipify.org/?format=json',
   SPEED1: 'https://speed.cloudflare.com/__down?bytes=',
   SPEED2: 'http://speedtest.tele2.net/1MB.zip',
+  HTML: 'http://example.com/',
   gen: 0
 };
 const open = new Set();
@@ -327,8 +328,10 @@ async function runTest(a, myGen) {
     else { try { const an = await request(p, C.ANON, to, { maxBody: 262144 }); if (an.code === 200) r.anon = anonLevel(an.body, realIp); } catch (e) {} }
   }
   if (a.https !== false && myGen === C.gen) {
-    try { const h = await request(p, C.TLS_URL, to, { maxBody: 4096 }); r.https = h.code === 200; } catch (e) { r.https = false; }
+    try { const h = await request(p, C.TLS_URL, to, { maxBody: 4096 }); r.https = h.code === 200; if (r.https) r.cert = 'ok'; }
+    catch (e) { r.https = false; if (certErr(e)) r.cert = 'bad'; }
   }
+  if (a.tamper && myGen === C.gen) { const h = await htmlCheck(p, to); if (h) r.html = h; }
   if (Array.isArray(a.sites) && a.sites.length && myGen === C.gen) r.sites = await checkSites(p, a.sites, to);
   const target = String(a.target || '');
   if (target.startsWith('http') && myGen === C.gen) {
@@ -339,4 +342,20 @@ async function runTest(a, myGen) {
   return r;
 }
 
-module.exports = { C, px, runTest, speed, stopAll, fehler, request };
+// ---------- Manipulations-Check ----------
+const CERT = /CERT|SELF_SIGNED|ISSUER|LEAF_SIGNATURE|ALTNAME/;
+function certErr(e) { return !!(e && e.tls && CERT.test(String(e.code || ''))); }
+const ACTIVE = /<(script|iframe|object|embed)\b/i;
+// bekannte einfache Seite: muss gleich bleiben und darf nichts Aktives enthalten
+function htmlState(body) {
+  if (!/<h1>\s*Example Domain\s*<\/h1>/i.test(body)) return 'bad';
+  return ACTIVE.test(body) ? 'bad' : 'ok';
+}
+async function htmlCheck(p, to) {
+  try {
+    const r = await request(p, C.HTML, to, { maxBody: 65536 });
+    return r.code === 200 ? htmlState(r.body) : '';
+  } catch (e) { return ''; }
+}
+
+module.exports = { C, px, runTest, speed, stopAll, fehler, request, connect, Conn, tunnel, basic, open, htmlState, PxErr };

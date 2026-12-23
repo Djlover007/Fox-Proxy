@@ -23,7 +23,7 @@ const pkg = (fs.readFileSync(generated, 'utf8').match(/^\s*package\s+([\w.]+)\s*
 if (!pkg) fail('Paketname nicht lesbar');
 console.log('Android-Paket: ' + pkg);
 
-for (const f of ['MainActivity.java', 'ProxyPlugin.java', 'ProxyCore.java', 'ProxyWorker.java', 'UpdatePlugin.java']) {
+for (const f of ['MainActivity.java', 'ProxyPlugin.java', 'ProxyCore.java', 'ProxyWorker.java', 'ExpiryWorker.java', 'LocalRelay.java', 'SecretBox.java', 'UpdatePlugin.java']) {
   const src = fs.readFileSync(f, 'utf8').replace(/^\s*package\s+[\w.]+\s*;/m, 'package ' + pkg + ';');
   fs.writeFileSync(path.join(dir, f), src);
   console.log('kopiert: ' + f);
