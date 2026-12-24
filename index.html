@@ -458,7 +458,7 @@ async function startRun(items,opt){
   items.forEach(function(x){x.old={st:x.st,r:x.r};x.st='wait';x.r=null;me.by[keyOf(x)]=x;});
   save('fp-run',{id:me.id,goal:me.goal,keep:me.keep});
   if(!me.goal)persist();
-  if(me.quiet)later();else render();
+  if(me.quiet)later();else{render();showRun();}
   if(me.big&&!WIN&&!load('fp-np',0)){save('fp-np',1);try{await P.notifyPerm({ask:true});}catch(e){}}
   var o;
   try{o=await P.runStart({id:me.id,items:items.map(native),par:Math.max(1,Math.min(100,set.par|0)),goal:me.goal,service:me.big,
@@ -605,7 +605,9 @@ function later(){if(hold){late=true;return;}late=false;render();}
 function letGo(){clearTimeout(holdT);holdT=setTimeout(function(){hold=false;if(late)later();},90);}
 document.addEventListener('pointerdown',function(){hold=true;clearTimeout(holdT);holdT=setTimeout(letGo,4000);},true);
 document.addEventListener('pointerup',letGo,true);document.addEventListener('pointercancel',letGo,true);
-function go(t){tab=t;save('fp-tab',t);Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(b){if(b.dataset.tab===t)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});shown=150;painted='';render();$('#main').scrollTop=0;}
+function go(t){tab=t;save('fp-tab',t);Array.prototype.forEach.call(document.querySelectorAll('.bnav button'),function(b){if(b.dataset.tab===t)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});shown=150;painted='';render();$('#main').scrollTop=0;if(t==='test')showRun();}
+/* Der Fortschritt soll zu sehen sein, ohne dass man danach suchen muss */
+function showRun(){var b=run&&tab==='test'&&document.querySelector('#main [data-key="run"]');if(b)b.scrollIntoView({block:'center'});}
 function badge(){var n=list.filter(function(x){return x.st==='ok';}).length,b=$('#bdg');b.hidden=!n;b.textContent=n>999?'999+':n;}
 function render(){
   if(tab==='test')renderTest();else if(tab==='res')renderRes();else renderFav();
@@ -646,7 +648,7 @@ function renderTest(){
     }
   }
   h+='<div class="srow line"><div class="ipline">'+ic('globe')+'<span>Deine echte IP: <b>'+(myIp?esc(myIp):'unbekannt')+'</b></span></div><button class="btn sm" data-act="myip">Prüfen</button></div>';
-  h+='<div class="srow"><small>Getestet wird: erreichbar? · Antwortzeit · Ausgangs-IP und Land · Anonymität · HTTPS'+(set.tamper?' · Manipulation':'')+(set.target?' · deine Test-Seite':'')+'. Zeitlimit '+set.timeout+' s, '+set.par+' gleichzeitig (ändern in den Einstellungen).</small></div>';
+  h+='<div class="srow"><small>Getestet wird: erreichbar? · Antwortzeit · Ausgangs-IP, Land und Art der IP · Anonymität · HTTPS'+(set.tamper?' · Manipulation':'')+(set.target?' · deine Test-Seite':'')+'. Zeitlimit '+set.timeout+' s, '+set.par+' gleichzeitig (ändern in den Einstellungen).</small></div>';
   paint(h+'</div>');
 }
 function msCls(ms){return ms<600?'good':ms<1800?'mid':'slow';}

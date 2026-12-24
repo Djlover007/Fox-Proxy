@@ -73,6 +73,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -233,6 +234,31 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
         } catch (Throwable ignored) {}
     }
 
+    /** Aeltere WebView ohne eigene Profile: den Speicher jeder besuchten Seite leeren (ohne sie zu laden), dann schliessen. */
+    private void cleanUp(final WebView wv, final List<String> seen) {
+        final Handler h = new Handler(Looper.getMainLooper());
+        final boolean[] done = {false};
+        final Runnable end = () -> {
+            if (done[0]) return;
+            done[0] = true;
+            try { wv.destroy(); } catch (Throwable ignored) {}
+        };
+        final Runnable next = () -> {
+            if (done[0]) return;
+            if (seen.isEmpty()) end.run();
+            else wv.loadDataWithBaseURL(seen.remove(0) + "/", "<script>try{localStorage.clear()}catch(e){}</script>", "text/html", "utf-8", null);
+        };
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String u) { h.postDelayed(next, 30); }
+
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail g) { end.run(); return true; }
+        });
+        h.postDelayed(end, 8000);
+        next.run();
+    }
+
     private void showBrowser(final ProxyCore.Px p, String start) {
         final String guard;
         try { guard = noRtc(); } catch (IOException e) { return; }
@@ -293,6 +319,7 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
             wipeShared();
         }
         final boolean early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+        final List<String> seen = new ArrayList<>(); // besuchte Seiten
         final String js = (own ? "" : FRESH) + guard;
         if (early) WebViewCompat.addDocumentStartJavaScript(wv, js, Collections.singleton("*"));
         WebSettings s = wv.getSettings();
@@ -312,6 +339,9 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
             @Override
             public void onPageStarted(WebView view, String u, android.graphics.Bitmap f) {
                 if (!early) view.evaluateJavascript(js, null);
+                Uri at = Uri.parse(u);
+                String from = at.getScheme() + "://" + at.getAuthority();
+                if (from.startsWith("http") && !"localhost".equals(at.getHost()) && !seen.contains(from) && seen.size() < 60) seen.add(from);
                 if (!url.hasFocus()) url.setText(u);
             }
 
@@ -361,7 +391,10 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
                     wipeShared();
                 }
             } catch (Throwable ignored) {}
-            try { ((ViewGroup) wv.getParent()).removeView(wv); wv.destroy(); } catch (Throwable ignored) {}
+            try {
+                ((ViewGroup) wv.getParent()).removeView(wv);
+                if (own) wv.destroy(); else cleanUp(wv, seen);
+            } catch (Throwable ignored) {}
             if (relay != null) { relay.stop(); relay = null; }
             // Den Proxy erst kurz danach abschalten: was die Seite beim Schliessen noch schickt, ginge sonst mit der echten IP raus
             final int seq = proxySeq;
