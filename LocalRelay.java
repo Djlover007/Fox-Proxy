@@ -90,10 +90,11 @@ public class LocalRelay {
             host = host.replace("[", "").replace("]", "");
             up = new Socket();
             socks.add(up);
-            up.connect(new InetSocketAddress(p.host, p.port), 15000);
+            up.connect(new InetSocketAddress(ProxyCore.resolve(p.host, 15000)[0], p.port), 15000);
             up.setSoTimeout(20000);
             up.setTcpNoDelay(true);
-            ProxyCore.tunnel(up, p, host, port);
+            boolean forward = !connect && p.type.startsWith("http"); // einfache Seiten reicht ein HTTP-Proxy ohne Tunnel weiter
+            if (!forward) ProxyCore.tunnel(up.getInputStream(), up.getOutputStream(), p, host, port, null);
             up.setSoTimeout(0);
             c.setSoTimeout(0);
             answered = true;
@@ -101,7 +102,8 @@ public class LocalRelay {
                 out.write("HTTP/1.1 200 Connection established\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
                 out.flush();
             } else {
-                StringBuilder q = new StringBuilder(rq[0] + " " + path + " HTTP/1.1\r\n");
+                StringBuilder q = new StringBuilder(rq[0] + " " + (forward ? rq[1] : path) + " HTTP/1.1\r\n");
+                if (forward && !p.user.isEmpty()) q.append("Proxy-Authorization: Basic ").append(ProxyCore.basic(p)).append("\r\n");
                 for (String h : head) q.append(h).append("\r\n");
                 q.append("Connection: close\r\n\r\n");
                 up.getOutputStream().write(q.toString().getBytes(StandardCharsets.ISO_8859_1));

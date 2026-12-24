@@ -50,7 +50,7 @@ class Runner {
     if (hit && ++c.hits >= c.goal.n) { this.end(c, 'end'); return; }
     this.fill(c);
   }
-  fits(g, r) { return r.html !== 'bad' && r.cert !== 'bad' && (!g.max || r.ms <= g.max) && (!g.https || r.https === true) && (!g.cc || r.cc === g.cc); }
+  fits(g, r) { return r.html !== 'bad' && r.cert !== 'bad' && !r.weak && (!g.max || r.ms <= g.max) && (!g.https || r.https === true) && (!g.nodc || (!!r.kind && r.kind !== 'dc')) && (!g.cc || r.cc === g.cc); }
 
   /** Ist das eigene Internet noch da? Sonst gaelten ploetzlich alle Proxys als tot. */
   async pulse(c) {

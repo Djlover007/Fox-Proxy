@@ -1,16 +1,68 @@
 name: Test
+
+# Nur fuer den Zweig "test": probiert Fox Proxy auf echtem Windows und auf Android-Emulatoren durch. Es entsteht kein Release.
 on:
   push:
     branches: [test]
+
 permissions:
   contents: write
+
 concurrency:
   group: test
   cancel-in-progress: true
+
 jobs:
-  strategie:
+  vergleich: # dieselben echten Gratis-Proxys mit alter und neuer Technik
+    if: "contains(github.event.head_commit.message, '[vergleich]')"
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: node test/strategie.js
+      - run: node test/vergleich.js 400
+
+  windows:
+    if: "!contains(github.event.head_commit.message, '[nur android]')"
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bauen
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          mkdir -p windows/app && cp index.html qrcode.js windows/app/ && cd windows
+          node -e "const f='package.json',p=require('./'+f);p.version='1.800.0';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+          npm install && npm install --no-save playwright-core && npx electron-builder --win dir --x64 --publish never
+      - name: Selbsttest
+        shell: pwsh
+        run: |
+          $env:FOX_SMOKE = "$env:RUNNER_TEMP\smoke.json"
+          $p = Start-Process -FilePath "windows/dist/win-unpacked/Fox Proxy.exe" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host "Zeit abgelaufen" }
+          if (Test-Path $env:FOX_SMOKE) { Get-Content $env:FOX_SMOKE -Encoding utf8 }
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Absturz und Stromausfall
+        if: always()
+        shell: pwsh
+        run: ./test/absturz.ps1
+      - name: Kern und Oberfläche
+        if: always()
+        shell: bash
+        run: |
+          export WELT_DIR="$RUNNER_TEMP/welt" NODE_PATH="$PWD/windows/node_modules" SHOTS="$PWD/ergebnis" MSYS_NO_PATHCONV=1
+          export NODE_EXTRA_CA_CERTS=$(node -e "console.log(require('./test/welt.js').ca())")
+          node test/kern.js; node test/desktop.js
+      - name: Bilder in den Zweig "test-ergebnis-win" legen
+        if: always()
+        shell: bash
+        run: |
+          [ -d ergebnis ] || exit 0
+          cd ergebnis && git init -q -b test-ergebnis-win && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Testlauf ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-ergebnis-win

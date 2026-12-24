@@ -374,11 +374,13 @@ function score(x){
   add(1-lg(Math.max(1,r.ms),150,4000),35);
   if(r.speed)add(r.speed.ok?lg(Math.max(1,r.speed.kbs),50,5000):0,25);
   if(r.relN>1)add(r.relOk/r.relN,20);
+  else if(r.asked>1)add(r.got/r.asked,20);
   else if(x.hist&&x.hist.length>2)add(x.hist.filter(function(e){return e.ok;}).length/x.hist.length,20);
   if(r.anon)add({elite:1,anonym:.7}[r.anon]||0,10);
   if(r.https!=null)add(r.https?1:0,10);
   var p=Math.round(sum/w*100);
   if(r.anon==='transparent')p=Math.min(p,50);
+  if(r.weak)p=Math.min(p,25);
   if(unsafe(r))p=Math.min(p,10);
   return p;
 }
@@ -397,7 +399,7 @@ function colVal(x,k){var r=x.r||{};
   if(k==='anon')return {elite:3,anonym:2,transparent:1}[r.anon]||null;
   if(k==='https')return r.https==null?null:+r.https;
   if(k==='rel')return relOf(x);
-  if(k==='safe')return unsafe(r)?0:r.html==='ok'?1:null;
+  if(k==='safe')return unsafe(r)?0:r.weak?1:r.html==='ok'?2:null;
   return null;
 }
 function sortRows(a,k,rev){
@@ -420,7 +422,7 @@ function table(rows,src,st){
         (ok?'<td>'+(ANAME[r.anon]||'–')+'</td><td>'+(r.https==null?'–':r.https?'Ja':'Nein')+'</td><td>'+(r.relN>1?esc(r.rel):'–')+'</td><td>'+safeTxt(r)+'</td>':e+e+e+e)+
         (fav?'<td title="'+esc(x.note||'')+'">'+esc([x.grp,expTxt(x),x.note].filter(Boolean).join(' · ')||'–')+'</td>':'')+'</tr>';}).join('')+'</tbody></table></div>';
 }
-function safeTxt(r){return unsafe(r)?'<b style="color:var(--bad)">⚠ Vorsicht</b>':r.html==='ok'?'<span style="color:var(--good)">Unverändert</span>':'–';}
+function safeTxt(r){return unsafe(r)?'<b style="color:var(--bad)">⚠ Vorsicht</b>':r.weak?'<span style="color:var(--bad)">Wackelig</span>':r.html==='ok'?'<span style="color:var(--good)">Unverändert</span>':'–';}
 /* ---- Ablaufdatum ---- */
 function expDays(x){if(!/^\d{4}-\d\d-\d\d$/.test(x.exp||''))return null;var a=x.exp.split('-'),n=new Date();return Math.round((Date.UTC(+a[0],a[1]-1,+a[2])-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()))/864e5);}
 function expTxt(x){var d=expDays(x);if(d==null)return '';return d<0?'abgelaufen':d===0?'läuft heute ab':d===1?'läuft morgen ab':d<=30?'noch '+d+' Tage':'bis '+x.exp.split('-').reverse().join('.');}
@@ -655,7 +657,7 @@ function card(x,i,src){
   var r=x.r||{},sub,tags='',right='';
   if(x.st==='ok'){
     sub=(flag(r.cc)?flag(r.cc)+' ':'')+(r.country||'Land unbekannt')+(r.city?' · '+r.city:'')+(r.isp?' · '+r.isp:'');
-    tags+=(unsafe(r)?'<span class="tag r">⚠ Vorsicht</span>':'')+'<span class="tag '+(score(x)>=70?'g':score(x)>=40?'o':'r')+'">'+score(x)+' Punkte</span><span class="tag o">'+esc(TNAME[r.type]||r.type||'')+'</span>';
+    tags+=(unsafe(r)?'<span class="tag r">⚠ Vorsicht</span>':'')+(r.weak?'<span class="tag r">Wackelig</span>':'')+'<span class="tag '+(score(x)>=70?'g':score(x)>=40?'o':'r')+'">'+score(x)+' Punkte</span><span class="tag o">'+esc(TNAME[r.type]||r.type||'')+'</span>';
     if(r.anon)tags+='<span class="tag '+(r.anon==='transparent'?'r':'g')+'">'+ANAME[r.anon]+'</span>';
     if(r.kind)tags+='<span class="tag'+(r.kind==='dc'?'':' g')+'">'+KNAME[r.kind]+'</span>';
     if(r.https===true)tags+='<span class="tag g">HTTPS</span>';else if(r.https===false)tags+='<span class="tag">kein HTTPS</span>';
@@ -777,8 +779,9 @@ function detail(x,src,i){
   if(r.isp)kv('Anbieter',esc(r.isp));
   if(r.kind)kv('IP-Art',KNAME[r.kind]);
   if(r.anon)kv('Anonymität',ANAME[r.anon]);else if(r.anonWhy)kv('Anonymität','nicht geprüft');
-  if(r.https!=null)kv('HTTPS',r.https?'Ja':'Nein');
-  if(x.st==='ok'&&(r.html||r.cert))kv('Sicherheit',safeTxt(r));
+  if(r.https!=null)kv('HTTPS',r.https?'Ja':'Nein');else if(x.st==='ok'&&r.asked)kv('HTTPS','keine Antwort');
+  if(x.st==='ok'&&r.asked>1)kv('Weitere Abfragen',r.got+' von '+r.asked+' beantwortet');
+  if(x.st==='ok'&&(r.html||r.cert)&&!r.weak)kv('Sicherheit',safeTxt(r));
   if(r.target)kv('Test-Seite',r.target.code?('Antwort '+r.target.code+(r.target.ms?' · '+num(r.target.ms)+' ms':'')):esc(r.target.error||'Fehler'));
   if(r.relN>1)kv('Zuverlässigkeit',r.rel+' Durchläufe ok');
   if(r.speed)kv('Geschwindigkeit',r.speed.ok?spd(r.speed.kbs)+' <small style="color:var(--muted)">('+mb(r.speed.bytes)+' in '+(r.speed.ms/1000).toFixed(1).replace('.',',')+' s)</small>':'<span style="color:var(--bad)">'+esc(r.speed.error||'ging nicht')+'</span>');
@@ -794,7 +797,7 @@ function detail(x,src,i){
   var histH=x.hist&&x.hist.length>1?'<div class="srow"><b>Verlauf (letzte '+x.hist.length+' Tests)</b>'+spark(x.hist,300,60)+'<small>Linie = Ping, rote Punkte = ging nicht. Ø '+(function(){var o=x.hist.filter(function(e){return e.ok;});return o.length?num(Math.round(o.reduce(function(a,e){return a+e.ms;},0)/o.length))+' ms · '+o.length+' von '+x.hist.length+' ok':'nie erreichbar';})()+'</small></div>':'';
   var wa=(r.html==='bad'?'Eine bekannte Testseite kam über diesen Proxy verändert oder ausgetauscht an. Er baut vielleicht Werbung oder fremden Code ein. ':'')+(r.cert==='bad'?'Bei HTTPS kam ein ungültiges Zertifikat an. Das kann heißen, dass der Proxy verschlüsselte Seiten mitlesen will. ':'');
   openSheet('<h3 class="mono" style="font-size:18px;overflow-wrap:anywhere">'+esc(x.host+':'+x.port)+'</h3><div class="srow"><div class="kv">'+rows.join('')+'</div></div>'+
-    (wa?'<div class="note warn"><b>Vorsicht.</b> '+wa+'Gib darüber nichts Privates ein.</div>':'')+(ax||kx?'<div class="note">'+[ax,kx].filter(Boolean).join('<br>')+'</div>':'')+sitesH+histH+
+    (r.weak&&x.st==='ok'?'<div class="note warn"><b>Wackelig.</b> Der Proxy hat einmal geantwortet und danach nicht mehr. Zum Surfen taugt er kaum.</div>':'')+(wa?'<div class="note warn"><b>Vorsicht.</b> '+wa+'Gib darüber nichts Privates ein.</div>':'')+(ax||kx?'<div class="note">'+[ax,kx].filter(Boolean).join('<br>')+'</div>':'')+sitesH+histH+
     '<button class="btn pri wide" data-act="browse"'+where(x,src,i)+'>'+ic('globe')+'Mit diesem Proxy surfen</button>'+
     (WIN?'<button class="btn wide" data-act="pcone"'+where(x,src,i)+'>'+ic('pc')+'Ganzen PC darüber leiten</button>':'')+
     (isFav(x)?'<button class="btn wide" data-act="editfav"'+where(x,src,i)+'>'+ic('edit')+'Gruppe, Notiz, Ablauf</button>':'')+
@@ -975,7 +978,7 @@ function colSheet(){
     '<div class="srow line"><div><b>Gefundene merken</b><br><small>Kommen in die Gruppe „Gesammelt“</small></div><input type="checkbox" class="sw" id="colfav"'+(c.fav?' checked':'')+' aria-label="Gefundene merken"></div>'+
     '<div class="srow line"><div><b>„Gesammelt“ aufräumen</b><br><small>Geht einer zweimal hintereinander nicht, verschwindet er von selbst. Mit Notiz oder Ablaufdatum bleibt er.</small></div><input type="checkbox" class="sw" id="clean"'+(set.clean?' checked':'')+' aria-label="Gesammelt aufräumen"></div>'+
     '<div class="srow line"><div><b>Quellen, Arten, Land</b><br><small>'+(SRC.filter(function(q){return free.src[q.id];}).map(function(q){return q.name;}).join(', ')||'keine Quelle')+' · '+Object.keys(free.types).map(function(t){return TNAME[t];}).join(', ')+' · '+(free.cc||'alle Länder')+'</small></div><button class="btn sm" data-act="freesheet">Ändern</button></div>'+
-    '<div class="note">Proxys mit „Vorsicht“ werden übersprungen. Trotzdem gehören sie Fremden: keine Passwörter oder Bankdaten darüber.</div>'+
+    '<div class="note">Verdächtige und wackelige werden übersprungen. Trotzdem gehören sie Fremden: keine Passwörter oder Bankdaten darüber.</div>'+
     '<button class="btn pri wide" data-act="colgo">'+ic('play')+'Suche starten</button><button class="btn wide" data-act="close">Abbrechen</button>');
 }
 async function colGo(b){
@@ -994,7 +997,7 @@ function resetView(){sel={};selMode=false;flt={st:'all',sort:'ping',cc:'',https:
 var lpSt={on:false},lpOne=null,lpT=0;
 function lpPool(){
   if(lpOne)return [lpOne];
-  return favs.filter(function(f){return f.st!=='bad'&&!unsafe(f.r)&&(!set.lp.src||f.grp===set.lp.src);}).sort(function(a,b){return (score(b)||0)-(score(a)||0);});
+  return favs.filter(function(f){return f.st!=='bad'&&!unsafe(f.r)&&!(f.r&&f.r.weak)&&(!set.lp.src||f.grp===set.lp.src);}).sort(function(a,b){return (score(b)||0)-(score(a)||0);});
 }
 function lpBox(){return lpSt.on?'<b style="color:var(--good)">Läuft</b><span>Adresse: <b class="mono">127.0.0.1:'+lpSt.port+'</b></span><small>'+(lpSt.system?'Als Windows-Proxy gesetzt. ':'')+num(lpSt.count)+' Verbindungen'+(lpSt.last?' · gerade über '+esc(lpSt.last):'')+(lpSt.fails?' · '+num(lpSt.fails)+' Ausfälle umgangen':'')+'</small>':'<b>Aus</b><small>'+num(lpPool().length)+' Proxys bereit</small>';}
 function lpItems(){return lpPool().map(function(f){return {type:(f.r&&f.r.type)||f.type,host:f.host,port:f.port,user:f.user||'',pass:f.pass||''};});}
@@ -1139,7 +1142,7 @@ async function settingsSheet(){
   await loadVer();
   function fm(k,t){return '<button class="chip" data-act="setfmt" data-k="'+k+'" aria-pressed="'+(set.fmt===k)+'">'+t+'</button>';}
   openSheet('<h3>Einstellungen</h3>'+
-    '<div class="srow"><div class="sl"><b>Zeitlimit pro Proxy</b><span id="toV">'+set.timeout+' s</span></div><input type="range" id="toR" min="2" max="30" step="1" value="'+set.timeout+'" aria-label="Zeitlimit"><small>Kürzer = schneller fertig, aber langsame Proxys gelten dann als tot.</small></div>'+
+    '<div class="srow"><div class="sl"><b>Zeitlimit pro Proxy</b><span id="toV">'+set.timeout+' s</span></div><input type="range" id="toR" min="2" max="30" step="1" value="'+set.timeout+'" aria-label="Zeitlimit"><small>Kürzer = schneller fertig, aber langsame Proxys gelten dann als tot. Kommt in der halben Zeit gar keine Verbindung zustande, bricht der Test schon vorher ab.</small></div>'+
     '<div class="srow"><div class="sl"><b>Gleichzeitig testen</b><span id="parV">'+set.par+'</span></div><input type="range" id="parR" min="1" max="100" step="1" value="'+set.par+'" aria-label="Gleichzeitig"><small>Im WLAN gehen 30 bis 60 gut. Im Mobilnetz lieber weniger.</small></div>'+
     '<div class="srow line"><div><b>Anonymität prüfen</b><br><small>Schaut, ob der Proxy deine echte IP verrät</small></div><input type="checkbox" class="sw" id="anon"'+(set.anon?' checked':'')+' aria-label="Anonymität prüfen"></div>'+
     '<div class="srow line"><div><b>HTTPS prüfen</b><br><small>Klappen verschlüsselte Seiten über den Proxy?</small></div><input type="checkbox" class="sw" id="https"'+(set.https?' checked':'')+' aria-label="HTTPS prüfen"></div>'+
@@ -1156,7 +1159,7 @@ async function settingsSheet(){
     '<div class="srow"><b>Sicher bleiben</b><small>Fremde Gratis-Proxys können alles mitlesen, was nicht über HTTPS läuft, und manche verändern Seiten. Gib über solche Proxys keine Passwörter oder Bankdaten ein. Nutze nur Proxys, die dir gehören oder die du nutzen darfst.</small></div>'+
     '<div class="srow"><b>So wird getestet</b><small>Fox Proxy verbindet sich direkt mit dem Proxy und fragt darüber ip-api.com (IP, Land und Art der IP), httpbin.org (Anonymität) und cloudflare.com (HTTPS) ab. Antwortet einer davon nicht, springen cloudflare.com, azenv.net, httpheader.net und amazonaws.com ein. Ob ein Proxy Seiten verändert, zeigt eine kleine feste Seite von Apple (captive.apple.com), die es vorher ohne Proxy holt. Tempo misst es höchstens 10 Sekunden lang mit speed.cloudflare.com. Deine echte IP holt es ohne Proxy von cloudflare.com.</small></div>'+
     '<div class="srow"><b>Art der IP</b><small>Rechenzentrum, Privatanschluss oder Mobilfunk meldet ip-api.com. Das ist eine Einschätzung und stimmt nicht immer.</small></div>'+
-    '<div class="srow"><b>Punktzahl</b><small>Ping zählt am meisten, dann Tempo, Zuverlässigkeit, Anonymität und HTTPS. Was nicht gemessen wurde, zählt nicht mit. Verdächtige Proxys bekommen höchstens 10 Punkte.</small></div>'+
+    '<div class="srow"><b>Punktzahl</b><small>Ping zählt am meisten, dann Tempo, Zuverlässigkeit, Anonymität und HTTPS. Was nicht gemessen wurde, zählt nicht mit. Wer nur einmal antwortet und dann nicht mehr, gilt als wackelig und bekommt höchstens 25. Verdächtige Proxys bekommen höchstens 10 Punkte.</small></div>'+
     (SEC?'<div class="srow"><b>Zugangsdaten</b><small>Deine Proxy-Listen und Passwörter sind auf diesem Gerät verschlüsselt gespeichert.</small></div>':'')+
     '<p class="hint" style="text-align:center">Fox Proxy · Design by <b style="color:var(--accent)">Mr.Fox</b></p>');
   $('#toR').addEventListener('input',function(e){set.timeout=+e.target.value;$('#toV').textContent=set.timeout+' s';saveSet();});
@@ -1395,7 +1398,7 @@ document.addEventListener('click',async function(e){
       var sb=document.querySelector('.selbar b');if(sb)sb.textContent=num(selCount())+' ausgewählt';
       var cb=document.querySelector('[data-act="copyf"]');if(cb)cb.innerHTML=ic('copy')+'Kopieren'+(selCount()?' ('+num(selCount())+')':'');
       var sh=$('#selhint');if(sh){var ns=selCount();sh.textContent=num(filtered().length)+' angezeigt · '+(ns?'Kopieren, Datei, Teilen und Neu testen nehmen nur deine '+num(ns)+' ausgewählten':'Kopieren, Datei und Teilen nehmen alle angezeigten');}break;}
-    case 'fast':{var nf=+b.dataset.k;sel={};filtered().filter(function(o){return o.x.st==='ok';}).sort(function(p,q){return p.x.r.ms-q.x.r.ms;}).slice(0,nf).forEach(function(o){sel[keyOf(o.x)]=1;});
+    case 'fast':{var nf=+b.dataset.k;sel={};filtered().filter(function(o){return o.x.st==='ok'&&!o.x.r.weak;}).sort(function(p,q){return p.x.r.ms-q.x.r.ms;}).slice(0,nf).forEach(function(o){sel[keyOf(o.x)]=1;});
       var got=selCount();flt.sort='ping';flt.rev=false;render();toast(got?'Die '+got+' schnellsten sind ausgewählt.':'Keine funktionierenden Proxys in der Anzeige.');break;}
     case 'selall':sel={};filtered().forEach(function(o){sel[keyOf(o.x)]=1;});render();break;
     case 'selnone':sel={};render();break;

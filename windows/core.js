@@ -17,8 +17,7 @@ const C = {
   SPEED: ['https://speed.cloudflare.com/__down?bytes=', 'http://speed.cloudflare.com/__down?bytes='],
   ME: ['https://www.cloudflare.com/cdn-cgi/trace', 'https://api.ipify.org/', 'https://checkip.amazonaws.com/'],
   NET: [['http://cp.cloudflare.com/generate_204', ''], ['http://www.msftconnecttest.com/connecttest.txt', 'Microsoft Connect Test'], ['http://www.gstatic.com/generate_204', '']],
-  GAP: 2500, // so lange auf den ersten Dienst warten, bevor der Ersatz mitlaeuft
-  PAR: 3, RETRY: true // weitere Pruefungen gleichzeitig; Unklares danach einzeln nochmal
+  GAP: 2500 // so lange auf den ersten Dienst warten, bevor der Ersatz mitlaeuft
 };
 
 // final: ein anderer Weg hilft nicht (z. B. Passwort fehlt)
@@ -279,11 +278,10 @@ function first(parent, end, gap, jobs) {
     next();
   });
 }
-/** Jede Pruefung liefert true, wenn das Ergebnis feststeht. Gibt zurueck, was offen blieb. */
+/** Hoechstens n gleichzeitig */
 async function pool(n, jobs) {
-  let i = 0; const open = [];
-  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => { while (i < jobs.length) { const j = jobs[i++]; let ok = false; try { ok = await j(); } catch (e) {} if (!ok) open.push(j); } }));
-  return open;
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => { while (i < jobs.length) await jobs[i++].run(); }));
 }
 
 function fehler(e) {
@@ -449,17 +447,27 @@ async function runTest(ctx, a, env) {
   const p = d.p, put = g => { for (const k of ['ip', 'country', 'cc', 'city', 'isp', 'kind']) if (g[k]) r[k] = g[k]; if (g.known) r.known = true; };
   r.ok = true; r.type = p.type; put(d.g);
 
-  // Alles Weitere gleichzeitig, aber hoechstens C.PAR auf einmal: mehr erlauben viele Proxys nicht
-  const lim = Math.min(to, Math.max(4000, d.ms * 5 + 2000)), ask = (c, url, o) => request(c, p, url, Object.assign({ to: lim, con }, o));
+  // Alles Weitere gleichzeitig, aber hoechstens drei auf einmal: mehr erlauben viele Proxys nicht
+  const lim = Math.min(to, Math.max(4000, d.ms * 5 + 2000)), jobs = []; let sum = d.ms, okN = 1;
   const v6 = net.isIPv6(base.host), own = () => (env.ips.some(x => net.isIPv6(x) === v6) ? env.ips : []);
-  const jobs = []; let sum = d.ms, okN = 1;
-  if (a.https !== false) jobs.push(async () => {
+  /** f liefert true, wenn das Ergebnis feststeht. any: der Proxy hat dabei ueberhaupt geantwortet */
+  const job = f => {
+    const j = { asked: false, any: false, done: false };
+    const ask = (c, url, o) => { j.asked = true; return request(c, p, url, Object.assign({ to: lim, con }, o)).then(x => { j.any = true; return x; }, e => { if (certErr(e) || /^Tunnel abgelehnt/.test(e.message)) j.any = true; throw e; }); };
+    j.run = async () => { try { j.done = await f(ask); } catch (e) {} };
+    jobs.push(j);
+  };
+  if (a.https !== false) job(async ask => {
     try {
       await first(ctx, Date.now() + lim, C.GAP, C.TLS.map(u => async c => { const x = await ask(c, u, { maxBody: 2048 }); if (x.code !== 200) throw new PxErr('Antwort ' + x.code); }));
       r.https = true; r.cert = 'ok'; return true;
-    } catch (e) { r.https = false; if (certErr(e) && env.tls) r.cert = 'bad'; return certErr(e) || /^Tunnel abgelehnt/.test(e.message); }
+    } catch (e) {
+      if (certErr(e) && env.tls) r.cert = 'bad';
+      if (e && e.code === 'ETIMEDOUT') return false; // keine Antwort ist kein Nein
+      r.https = false; return certErr(e) || /^Tunnel abgelehnt/.test(e.message);
+    }
   });
-  if (a.anon !== false) jobs.push(async () => {
+  if (a.anon !== false) job(async ask => {
     let j = { ip: norm(r.ip), hdr: [] }; // SOCKS fasst Kopfzeilen nicht an
     if (!p.type.startsWith('socks')) j = await first(ctx, Date.now() + lim, C.GAP, C.JUDGE.map(u => async c => { const x = parseJudge(await ask(c, u, { maxBody: 65536 })); if (!x) throw new PxErr('Unbrauchbare Antwort'); return x; }));
     let v = anonOf(j, own(), r.ip);
@@ -468,25 +476,33 @@ async function runTest(ctx, a, env) {
     if (v.fwd && v.fwd.length) r.fwd = v.fwd.slice(0, 3).join(', ');
     return true;
   });
-  if (a.tamper && env.html) jobs.push(async () => { const h = await ask(ctx, C.HTML, { maxBody: 65536 }); if (h.code !== 200) return false; r.html = flat(h.body) === flat(env.html) ? 'ok' : 'bad'; return true; });
-  if (d.k) jobs.push(async () => { const g = parseGeo(await ask(ctx, C.GEO, { maxBody: 16384 })); if (g) put(g); return !!g; }); // Anbieter und Art nachreichen
-  if (rounds > 1) jobs.push(async () => {
+  if (a.tamper && env.html) job(async ask => { const h = await ask(ctx, C.HTML, { maxBody: 65536 }); if (h.code !== 200) return false; r.html = flat(h.body) === flat(env.html) ? 'ok' : 'bad'; return true; });
+  if (d.k) job(async ask => { const g = parseGeo(await ask(ctx, C.GEO, { maxBody: 16384 })); if (g) put(g); return !!g; }); // Anbieter und Art nachreichen
+  if (rounds > 1) job(async ask => {
     for (let i = 1; i < rounds && !ctx.off; i++) { try { const x = await ask(ctx, d.url, { maxBody: 16384, to }); if (d.k ? parseTrace(x) : parseGeo(x)) { okN++; sum += x.ms; } } catch (e) {} }
     return true;
   });
   if (Array.isArray(a.sites) && a.sites.length) {
     r.sites = a.sites.map(s => ({ name: s.name, code: 0, ok: false }));
-    a.sites.forEach((s, i) => jobs.push(async () => {
+    a.sites.forEach((s, i) => job(async ask => {
       try { const x = await ask(ctx, s.url, { headOnly: true, to }); r.sites[i] = { name: s.name, code: x.code, ms: x.ms, ok: x.code >= 200 && x.code < 400 }; return true; }
       catch (e) { r.sites[i].error = fehler(e); return false; }
     }));
   }
   const target = String(a.target || '');
-  if (target.startsWith('http')) jobs.push(async () => {
+  if (target.startsWith('http')) job(async ask => {
     try { const x = await ask(ctx, target, { headOnly: true, to }); r.target = { code: x.code, ms: x.ms }; return true; } catch (e) { r.target = { code: 0, error: fehler(e) }; return false; }
   });
-  const open = await pool(C.PAR, jobs);
-  if (C.RETRY) for (const j of open) { if (ctx.off || Date.now() - t0 > to * 2) break; await j().catch(() => {}); } // nochmal, diesmal allein
+  await pool(3, jobs);
+  const mute = () => !jobs.some(j => j.any);
+  for (const j of jobs) { // was offen blieb, nochmal: diesmal allein
+    if (j.done || !j.asked) continue;
+    if (ctx.off || Date.now() - t0 > to * 2) break;
+    await j.run();
+    if (mute()) break;
+  }
+  const asked = jobs.filter(j => j.asked).length;
+  if (asked) { r.asked = asked; r.got = jobs.filter(j => j.any).length; if (!r.got) r.weak = true; } // hat einmal geantwortet und dann nie wieder
   r.ms = Math.round(sum / okN);
   if (rounds > 1) { r.rel = okN + '/' + rounds; r.relOk = okN; r.relN = rounds; }
   // Tempo zuletzt und allein, sonst misst man die anderen Abfragen mit
