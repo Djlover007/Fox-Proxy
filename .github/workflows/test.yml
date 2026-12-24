@@ -1,0 +1,16 @@
+name: Test
+on:
+  push:
+    branches: [test]
+permissions:
+  contents: write
+concurrency:
+  group: test
+  cancel-in-progress: true
+jobs:
+  erkundung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node test/probe.js
