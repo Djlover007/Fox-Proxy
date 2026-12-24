@@ -487,7 +487,7 @@ public class ProxyCore {
     static int rank(Exception e) {
         String m = String.valueOf(e.getMessage());
         if (!(e instanceof PxErr)) return e instanceof SocketTimeoutException ? 1 : 2;
-        if (m.contains("Benutzername") || m.contains("Anmeldung abgelehnt")) return 5;
+        if (m.contains("Benutzername") || m.contains("Anmeldung abgelehnt") || m.startsWith("Kein Proxy, sondern")) return 5;
         if (m.contains("mit Fehler ") || m.contains("abgelehnt (")) return 4;
         return m.equals("Abgebrochen") ? 0 : 3;
     }
@@ -843,8 +843,16 @@ public class ProxyCore {
         boolean trace;
     }
 
+    /**
+     * In Gratis-Listen stehen viele Adressen grosser Webdienste (z. B. Cloudflare). Sie liefern Seiten, die dort liegen, auch so
+     * aus und sehen dabei unsere eigene IP. Das ist kein Proxy. Im eigenen Netz ist dieselbe IP dagegen normal.
+     */
+    private static boolean direct(Geo g, List<String> own, String peer) {
+        return !peer.isEmpty() && !LOCAL.matcher(peer).matches() && own.contains(norm(g.ip)) && !own.contains(peer);
+    }
+
     /** Ueber den Proxy nach IP und Land fragen; heard meldet, sobald er in seiner Sprache antwortet. */
-    private static Hit geoVia(Ctx ctx, final Px p, final long end, final long con, final Socket sock, final long pre, final Runnable heard) throws Exception {
+    private static Hit geoVia(Ctx ctx, final Px p, final List<String> own, final String peer, final long end, final long con, final Socket sock, final long pre, final Runnable heard) throws Exception {
         List<Job<Hit>> l = new ArrayList<>();
         for (int i = 0; i < 2; i++) {
             final boolean trace = i == 1;
@@ -858,6 +866,7 @@ public class ProxyCore {
                 if (r.code == 407) throw new PxErr(AUTH, true);
                 x.g = trace ? parseTrace(r) : parseGeo(r);
                 if (x.g == null) throw new PxErr(r.code == 200 ? "Unbrauchbare Antwort" : "Proxy antwortet mit Fehler " + r.code);
+                if (trace && direct(x.g, own, peer)) throw new PxErr("Kein Proxy, sondern ein Webserver");
                 x.ms = r.ms;
                 return x;
             });
@@ -868,14 +877,14 @@ public class ProxyCore {
     private static final Pattern SOCKSPORT = Pattern.compile("108\\d|108\\d\\d|414[45]|4153|5678|9050|9150|1337|7497");
 
     /** Typ unbekannt: den wahrscheinlichsten zuerst, die anderen kurz danach dazu. Meldet sich einer, hoeren die anderen auf. */
-    private static Hit detect(Ctx ctx, final Px base, final long to, final long con, final Socket sock, final long pre) throws Exception {
-        if (!"auto".equals(base.type)) return geoVia(ctx, base, now() - pre + to, con, sock, pre, null);
+    private static Hit detect(Ctx ctx, final Px base, final List<String> own, final String peer, final long to, final long con, final Socket sock, final long pre) throws Exception {
+        if (!"auto".equals(base.type)) return geoVia(ctx, base, own, peer, now() - pre + to, con, sock, pre, null);
         String[] types = SOCKSPORT.matcher(String.valueOf(base.port)).matches() ? new String[]{"socks5", "socks4", "http"} : new String[]{"http", "socks5", "socks4"};
         List<Job<Hit>> l = new ArrayList<>();
         for (int i = 0; i < types.length; i++) {
             final Px p = base.as(types[i]);
             final boolean one = i == 0;
-            l.add((c, heard) -> geoVia(c, p, now() - (one ? pre : 0) + to, con, one ? sock : null, one ? pre : 0, heard));
+            l.add((c, heard) -> geoVia(c, p, own, peer, now() - (one ? pre : 0) + to, con, one ? sock : null, one ? pre : 0, heard));
         }
         Race<Hit> race = new Race<>(ctx, Math.min(1500, to / 4), l);
         try {
@@ -942,7 +951,8 @@ public class ProxyCore {
         long pre = now() - t0;
         put(r, "connectMs", pre);
         ctx.del(sock);
-        try { d = detect(ctx, base, to, con, sock, pre); } catch (Exception e) { return bad(r, ctx, "proxy", e, rounds); }
+        String peer = sock.getInetAddress() == null ? "" : norm(sock.getInetAddress().getHostAddress());
+        try { d = detect(ctx, base, env.ips, peer, to, con, sock, pre); } catch (Exception e) { return bad(r, ctx, "proxy", e, rounds); }
         final Px p = d.p;
         put(r, "ok", true);
         put(r, "type", p.type);
@@ -970,9 +980,9 @@ public class ProxyCore {
             }
         }));
         if (a.optBoolean("anon", true)) jobs.add(new Task(p, ask -> {
-            Judge j = new Judge(); // SOCKS fasst Kopfzeilen nicht an
+            Judge j = new Judge(); // SOCKS fasst Kopfzeilen nicht an, und wer schon die eigene IP zeigt, ist durchschaut
             j.ip = norm(r.optString("ip"));
-            if (!p.type.startsWith("socks")) {
+            if (!p.type.startsWith("socks") && !env.ips.contains(j.ip)) {
                 final long end = now() + lim;
                 List<Job<Judge>> l = new ArrayList<>();
                 for (final String u : JUDGE) l.add((c, h) -> { Judge x = parseJudge(ask.get(c, u, Opt.of(end - now(), 65536).con(con))); if (x == null) throw new PxErr("Unbrauchbare Antwort"); return x; });

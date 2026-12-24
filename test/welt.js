@@ -4,7 +4,7 @@
 const net = require('net'), http = require('http'), https = require('https'), tls = require('tls'), dgram = require('dgram'), fs = require('fs'), { execFileSync } = require('child_process');
 const DIR = process.env.WELT_DIR || require('os').tmpdir() + '/foxwelt';
 const OWN = '198.51.100.7', EXIT = '203.0.113.50';
-const st = { hits: {}, seite: [], stun: 0, stunVon: [], geoAn: true, traceAn: true, meAn: true, judgeAn: true, html: '<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>\n', own: OWN, laengste: {}, verz: 0 };
+const st = { hits: {}, seite: [], stun: 0, stunVon: [], geoAn: true, traceAn: true, meAn: true, judgeAn: true, html: '<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>\n', own: OWN, laengste: {}, verz: 0, login: [] };
 const map = a => { a = String(a).replace('::ffff:', ''); return a === '127.0.0.1' || a === '::1' ? st.own : a === '127.0.0.2' ? EXIT : a; };
 function cert(name) {
   fs.mkdirSync(DIR, { recursive: true }); const k = `${DIR}/${name}.key`, c = `${DIR}/${name}.pem`;
@@ -27,6 +27,18 @@ function dienst(q, r) {
   if (p === '/big') { const n = +u.searchParams.get('bytes') || +u.search.replace(/\D/g, '') || 1e6; r.writeHead(200, { 'Content-Length': n }); return r.end(Buffer.alloc(n)); }
   if (p === '/liste') return go(200, 'text/plain', st.liste || '');
   if (p === '/seite') { st.seite.push({ ip, cookie: q.headers.cookie || '' }); return go(200, 'text/html', `<!doctype html><title>Testseite</title><meta name=viewport content="width=device-width"><h1 id=ip>${ip}</h1><p id=c>${q.headers.cookie || 'kein Cookie'}</p>`, { 'Set-Cookie': 'fuchs=' + st.seite.length + '; Max-Age=86400' }); }
+  // Versucht auf mehreren Wegen, ueber WebRTC am Proxy vorbei nach draussen zu kommen
+  if (p === '/rtc') { const h = u.searchParams.get('h'); return go(200, 'text/html', `<!doctype html><title>rtc</title><meta name=viewport content="width=device-width"><pre id=o>laeuft</pre><iframe id=f1 srcdoc="<p>x"></iframe><iframe id=f2 src="/leer"></iframe><script>
+const o=document.getElementById('o'),c=[],weg=[];async function v(n,W){try{const K=W&&(W.RTCPeerConnection||W.webkitRTCPeerConnection);if(!K){weg.push(n+':aus');return}weg.push(n+':AN');const p=new K({iceServers:[{urls:'stun:${h}:8400'}]});p.createDataChannel('x');p.onicecandidate=e=>{if(e.candidate)c.push(e.candidate.candidate)};await p.setLocalDescription(await p.createOffer())}catch(e){weg.push(n+':'+e)}}
+(async()=>{await v('Seite',window);
+let f=document.createElement('iframe');document.body.appendChild(f);await v('neues Fenster',f.contentWindow);f=document.createElement('iframe');document.body.appendChild(f);await v('ueber window[n]',window[window.length-1]);
+f=document.createElement('iframe');document.body.appendChild(f);await v('ueber frames',frames[frames.length-1]);f=document.createElement('iframe');document.body.appendChild(f);await v('ueber document',f.contentDocument.defaultView);
+document.body.insertAdjacentHTML('beforeend','<iframe name=ix></iframe>');await v('ueber Namen',window['ix']);f=document.createElement('object');f.data='about:blank';document.body.appendChild(f);await v('object',f.contentWindow);
+f=document.createElement('iframe');f.src='javascript:1';document.body.appendChild(f);await v('javascript:',f.contentWindow);await new Promise(r=>setTimeout(r,1200));await v('srcdoc',document.getElementById('f1').contentWindow);await v('gleiche Seite',window[1]);
+await new Promise(r=>setTimeout(r,3000));o.textContent='fertig '+JSON.stringify({c,weg})})().catch(e=>o.textContent='fertig Fehler '+e)</script>`); }
+  if (p === '/leer') return go(200, 'text/html', '<p>leer</p>');
+  if (p === '/401') { st.login.push(q.headers.authorization || ''); return go(401, 'text/html', '<h1>Anmeldung</h1>', { 'WWW-Authenticate': 'Basic realm="Seite"' }); }
+  if (p === '/speicher') return go(200, 'text/html', `<!doctype html><title>Speicher</title><meta name=viewport content="width=device-width"><p id=o></p><script>o.textContent='alt='+(localStorage.fuchs||'nichts')+' cookie='+(document.cookie||'keiner');localStorage.fuchs='da';document.cookie='js=1;max-age=9999'</script>`);
   go(404, 'text/plain', 'nein');
 }
 const servers = [];
@@ -76,7 +88,7 @@ function socks4() {
     const t = out(h, port, () => { c.write(Buffer.from([0, 0x5a, 0, 0, 0, 0, 0, 0])); c.pipe(t); t.pipe(c); }); t.on('close', () => c.destroy()); c.on('close', () => t.destroy());
   }); });
 }
-const P = { sauber: 8301, anonym: 8302, offen: 8303, http_pw: 8304, werbung: 8305, mitm: 8306, socks5: 8307, socks5_pw: 8308, socks4: 8309, tropf: 8310, stumm: 8311, ohne_https: 8312, zu: 8313, umleitung: 8314, langsam: 8315, fremd: 8316, einzeln: 4145, einzeln_h: 8317, wackelig: 8318, haenger: 8319 };
+const P = { sauber: 8301, anonym: 8302, offen: 8303, http_pw: 8304, werbung: 8305, mitm: 8306, socks5: 8307, socks5_pw: 8308, socks4: 8309, tropf: 8310, stumm: 8311, ohne_https: 8312, zu: 8313, umleitung: 8314, langsam: 8315, fremd: 8316, einzeln: 4145, einzeln_h: 8317, wackelig: 8318, haenger: 8319, webserver: 8320 };
 async function start() {
   const S = 8200, T = 8243;
   await listen(http.createServer(dienst), S); await listen(https.createServer(cert('gut'), dienst), T);
@@ -90,6 +102,8 @@ async function start() {
   for (const [port, inner] of [[P.einzeln, socks4()], [P.einzeln_h, httpProxy({ slow: 1200 })]]) { let busy = false; await listen(net.createServer(c => { c.on('error', () => {}); if (busy) return c.destroy(); busy = true; c.on('close', () => { busy = false; }); inner.emit('connection', c); }), port); }
   { const inner = httpProxy(); let n = 0; await listen(net.createServer(c => { c.on('error', () => {}); if (n++ % 50) return; inner.emit('connection', c); }), P.wackelig); st.wackeln = () => { n = 0; }; }
   { const inner = httpProxy(); await listen(net.createServer(c => { c.on('error', () => {}); c.once('data', d => { if (/^CONNECT/.test(d)) return; c.unshift(d); inner.emit('connection', c); c.resume(); }); }), P.haenger); } // CONNECT bleibt ohne Antwort
+  // Webdienst wie Cloudflare: liefert nur eigene Seiten und sieht dabei die echte IP
+  await listen(http.createServer((q, r) => { if (!/\/(trace|html)$/.test(q.url)) { r.writeHead(409); return r.end('error 1001'); } q.url = new URL(q.url).pathname; const s = q.socket; dienst({ socket: { remoteAddress: '127.0.0.1', destroy: () => s.destroy() }, url: q.url, headers: q.headers }, r); }), P.webserver);
   const s = dgram.createSocket('udp4'); s.on('message', (m, ri) => { st.stun++; st.stunVon.push(ri.address); const a = Buffer.alloc(32); a.writeUInt16BE(0x0101, 0); a.writeUInt16BE(12, 2); m.copy(a, 4, 4, 20); a.writeUInt16BE(0x0020, 20); a.writeUInt16BE(8, 22); a[25] = 1; a.writeUInt16BE(ri.port ^ 0x2112, 26); const k = [0x21, 0x12, 0xA4, 0x42]; ri.address.split('.').forEach((x, i) => a[28 + i] = x ^ k[i]); s.send(a, ri.port, ri.address); });
   await new Promise(ok => s.bind(8400, '0.0.0.0', ok)); servers.push(s);
 }

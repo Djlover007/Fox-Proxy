@@ -252,7 +252,7 @@ async function readResp(c, { maxBody = 0, headOnly = false, countOnly = false, h
 // ---------- Mehrere Wege, der erste Erfolg zaehlt ----------
 function rank(e) { // Welche Fehlermeldung sagt am meisten?
   const m = String((e && e.message) || '');
-  if (/Benutzername|Anmeldung abgelehnt/.test(m)) return 5;
+  if (/Benutzername|Anmeldung abgelehnt|^Kein Proxy, sondern/.test(m)) return 5;
   if (/Fehler \d|abgelehnt \(/.test(m)) return 4;
   if (m === 'Abgebrochen') return 0;
   return e instanceof PxErr ? 3 : e && e.code === 'ETIMEDOUT' ? 1 : 2;
@@ -397,20 +397,26 @@ async function environment(ctx) {
 }
 
 // ---------- Pruefung eines Proxys ----------
+/**
+ * In Gratis-Listen stehen viele Adressen grosser Webdienste (z. B. Cloudflare). Sie liefern Seiten, die dort liegen, auch so
+ * aus und sehen dabei unsere eigene IP. Das ist kein Proxy. Im eigenen Netz ist dieselbe IP dagegen normal.
+ */
+const direct = (g, env) => { const ip = norm(g.ip); return !!env.peer && isPublic(env.peer) && env.ips.includes(ip) && !env.ips.includes(env.peer); };
 /** Ueber den Proxy nach IP und Land fragen; heard() meldet, sobald er in seiner Sprache antwortet. */
-function geoVia(ctx, p, end, con, sock, pre, heard) {
+function geoVia(ctx, p, env, end, con, sock, pre, heard) {
   return first(ctx, end, C.GAP, [C.GEO, C.TRACE].map((url, k) => async c => {
     const r = await request(c, p, url, { to: end - Date.now() + (k ? 0 : pre), con, maxBody: 16384, sock: k ? null : sock, pre: k ? 0 : pre, heard }); // die schon offene Verbindung nutzt der erste Weg
     if (r.code === 407) throw new PxErr(AUTH, true);
     const g = k ? parseTrace(r) : parseGeo(r);
     if (!g) throw new PxErr(r.code === 200 ? 'Unbrauchbare Antwort' : 'Proxy antwortet mit Fehler ' + r.code);
+    if (k && direct(g, env)) throw new PxErr('Kein Proxy, sondern ein Webserver');
     return { p, g, ms: r.ms, url, k };
   }));
 }
 const SOCKSPORT = /^(108\d|108\d\d|414[45]|4153|5678|9050|9150|1337|7497)$/;
 /** Typ unbekannt: den wahrscheinlichsten zuerst, die anderen kurz danach dazu. Meldet sich einer, hoeren die anderen auf. */
-function detect(ctx, base, to, con, sock, pre) {
-  if (base.type !== 'auto') return geoVia(ctx, base, Date.now() - pre + to, con, sock, pre);
+function detect(ctx, base, env, to, con, sock, pre) {
+  if (base.type !== 'auto') return geoVia(ctx, base, env, Date.now() - pre + to, con, sock, pre);
   return new Promise((res, rej) => {
     const types = SOCKSPORT.test(String(base.port)) ? ['socks5', 'socks4', 'http'] : ['http', 'socks5', 'socks4'], subs = [];
     let failed = 0, known = -1, err = null, done = false, t = null;
@@ -420,7 +426,7 @@ function detect(ctx, base, to, con, sock, pre) {
       if (done || known >= 0 || subs.length >= types.length) return;
       const n = subs.length, sub = new Ctx(ctx); subs.push(sub);
       const heard = () => { if (known < 0) { known = n; clearTimeout(t); subs.forEach((s, i) => { if (i !== n) s.stop(); }); } };
-      geoVia(sub, Object.assign({}, base, { type: types[n] }), Date.now() - (n ? 0 : pre) + to, con, n ? null : sock, n ? 0 : pre, heard).then(v => fin(res, v), e => {
+      geoVia(sub, Object.assign({}, base, { type: types[n] }), env, Date.now() - (n ? 0 : pre) + to, con, n ? null : sock, n ? 0 : pre, heard).then(v => fin(res, v), e => {
         if (known >= 0 && known !== n) return;
         err = worse(err, e); failed++;
         if (known === n || e.final || ctx.off) fin(rej, err);
@@ -443,7 +449,7 @@ async function runTest(ctx, a, env) {
   let sock, d;
   try { sock = await connect(ctx, base.host, base.port, con); } catch (e) { return bad('connect', e); }
   r.connectMs = Date.now() - t0;
-  try { d = await detect(ctx, base, to, con, sock, r.connectMs); } catch (e) { return bad('proxy', e); } finally { ctx.del(sock); }
+  try { d = await detect(ctx, base, { ips: env.ips, peer: norm(sock.remoteAddress) }, to, con, sock, r.connectMs); } catch (e) { return bad('proxy', e); } finally { ctx.del(sock); }
   const p = d.p, put = g => { for (const k of ['ip', 'country', 'cc', 'city', 'isp', 'kind']) if (g[k]) r[k] = g[k]; if (g.known) r.known = true; };
   r.ok = true; r.type = p.type; put(d.g);
 
@@ -468,8 +474,8 @@ async function runTest(ctx, a, env) {
     }
   });
   if (a.anon !== false) job(async ask => {
-    let j = { ip: norm(r.ip), hdr: [] }; // SOCKS fasst Kopfzeilen nicht an
-    if (!p.type.startsWith('socks')) j = await first(ctx, Date.now() + lim, C.GAP, C.JUDGE.map(u => async c => { const x = parseJudge(await ask(c, u, { maxBody: 65536 })); if (!x) throw new PxErr('Unbrauchbare Antwort'); return x; }));
+    let j = { ip: norm(r.ip), hdr: [] }; // SOCKS fasst Kopfzeilen nicht an, und wer schon die eigene IP zeigt, ist durchschaut
+    if (!p.type.startsWith('socks') && !env.ips.includes(j.ip)) j = await first(ctx, Date.now() + lim, C.GAP, C.JUDGE.map(u => async c => { const x = parseJudge(await ask(c, u, { maxBody: 65536 })); if (!x) throw new PxErr('Unbrauchbare Antwort'); return x; }));
     let v = anonOf(j, own(), r.ip);
     if (env.refresh && (!v.anon || (v.fwd && v.fwd.length))) { await env.refresh(); v = anonOf(j, own(), r.ip); }
     if (v.anon) r.anon = v.anon; else r.anonWhy = 'ip';

@@ -21,6 +21,101 @@ jobs:
       - uses: actions/checkout@v4
       - run: node test/vergleich.js 400
 
+  apk:
+    if: "!contains(github.event.head_commit.message, '[nur windows]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android-Technik in normaler Java-Umgebung
+        run: node test/kern.js java
+      - name: Projekt vorbereiten
+        run: |
+          mkdir -p www && cp index.html qrcode.js www/
+          sed -i "s#__REPO__#${{ github.repository }}#" www/index.html
+          npm install && npx cap add android
+          pip install pillow && python3 make-icons.py
+          BUILD_NUMBER=800 node setup-android.js && npx cap sync android
+      - name: APK mit echten Prüfdiensten und APK für die Testwelt
+        run: |
+          O=android/app/build/outputs/apk/debug/app-debug.apk
+          (cd android && chmod +x gradlew && ./gradlew assembleDebug -q) && cp $O echt.apk
+          WELT_DIR=$PWD/welt node test/testwelt-apk.js
+          (cd android && ./gradlew assembleDebug -q) && cp $O neu.apk
+          curl -sSL -o alt7.apk https://github.com/${{ github.repository }}/releases/download/build-7/FoxProxy.apk
+          ls -la *.apk welt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: |
+            *.apk
+            welt
+          retention-days: 1
+
+  android:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: a34, api: 34, nur: "update,test,offline" }
+          - { name: b34, api: 34, nur: "dienst" }
+          - { name: c34, api: 34, nur: "browser,neustart" }
+          - { name: d34, api: 34, nur: "echt" }
+          - { name: a28, api: 28, nur: "update,test,neustart" }
+          - { name: b28, api: 28, nur: "dienst,offline", dauer: 500 }
+          - { name: c30, api: 30, nur: "browser" }
+          - { name: c35, api: 35, art: google_apis, nur: "browser,neustart" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save ws
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+      - name: KVM freigeben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Auf dem Emulator testen
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          WELT_DIR: ${{ github.workspace }}/welt
+          DAUER: ${{ matrix.dauer }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.art || 'default' }}
+          arch: x86_64
+          profile: pixel_6
+          cores: 3
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: timeout 2400 node test/android.mjs "${{ matrix.nur }}" || true
+      - name: Bilder und Ergebnis in den Zweig "test-ergebnis-…" legen
+        if: always()
+        run: |
+          [ -d ergebnis ] || exit 0
+          which ffmpeg > /dev/null || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg) > /dev/null
+          cd ergebnis
+          for f in *.png; do [ -f "$f" ] && ffmpeg -hide_banner -loglevel error -y -i "$f" -vf scale=540:-2 -q:v 4 "${f%.png}.jpg" && rm "$f"; done
+          git init -q -b test-ergebnis-${{ matrix.name }} && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Testlauf ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-ergebnis-${{ matrix.name }}
+
   windows:
     if: "!contains(github.event.head_commit.message, '[nur android]')"
     runs-on: windows-latest
@@ -55,7 +150,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          export WELT_DIR="$RUNNER_TEMP/welt" NODE_PATH="$PWD/windows/node_modules" SHOTS="$PWD/ergebnis" MSYS_NO_PATHCONV=1
+          D=$(cygpath -m "$PWD"); export WELT_DIR="$(cygpath -m "$RUNNER_TEMP")/welt" NODE_PATH="$D/windows/node_modules" SHOTS="$D/ergebnis" MSYS_NO_PATHCONV=1
           export NODE_EXTRA_CA_CERTS=$(node -e "console.log(require('./test/welt.js').ca())")
           node test/kern.js; node test/desktop.js
       - name: Bilder in den Zweig "test-ergebnis-win" legen
