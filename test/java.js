@@ -5,7 +5,7 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(require('os').tmpdir(),
 const files = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? files(path.join(d, e.name)) : [path.join(d, e.name)]));
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
 execFileSync('javac', ['-nowarn', '-Xlint:-options', '-source', '8', '-target', '8', '-encoding', 'UTF-8', '-d', OUT, ...files(path.join(__dirname, 'java')), ...['ProxyCore', 'ProxyRunner', 'LocalRelay'].map(f => path.join(ROOT, f + '.java'))], { env, stdio: ['ignore', 'ignore', 'inherit'] });
-const p = spawn('java', ['-Djavax.net.ssl.trustStore=' + W.jks(), '-Djavax.net.ssl.trustStorePassword=changeit', '-Dsun.net.inetaddr.ttl=0', '-cp', OUT, 'de.foxproxy.app.Bruecke'], { env, stdio: ['pipe', 'pipe', 'inherit'] });
+const p = spawn('java', [...(process.env.ECHT ? [] : ['-Djavax.net.ssl.trustStore=' + W.jks(), '-Djavax.net.ssl.trustStorePassword=changeit']), '-Dsun.net.inetaddr.ttl=0', '-cp', OUT, 'de.foxproxy.app.Bruecke'], { env, stdio: ['pipe', 'pipe', 'inherit'] });
 let n = 0, buf = ''; const wait = new Map(), ev = [];
 p.stdout.setEncoding('utf8'); p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const o = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); if (o.ev) { ev.push(o.ev); continue; } const w = wait.get(o.id); wait.delete(o.id); if (w) o.e ? w[1](new Error(o.e)) : w[0](o.r); } });
 const call = (m, o) => new Promise((a, b) => { const id = ++n; wait.set(id, [a, b]); p.stdin.write(JSON.stringify(Object.assign({ id, m }, o)) + '\n'); });
