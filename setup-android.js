@@ -83,6 +83,8 @@ fs.mkdirSync(path.join(res, 'xml'), { recursive: true });
 fs.writeFileSync(path.join(res, 'xml', 'fox_paths.xml'),
   '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n    <cache-path name="update" path="." />\n    <external-path name="ext" path="." />\n</paths>\n');
 
+fs.mkdirSync(path.join(res, 'raw'), { recursive: true });
+fs.copyFileSync('no-rtc.js', path.join(res, 'raw', 'no_rtc.js'));
 // Einfarbiger Fuchs fuer die Statusleiste
 fs.mkdirSync(path.join(res, 'drawable'), { recursive: true });
 fs.writeFileSync(path.join(res, 'drawable', 'ic_fox.xml'),

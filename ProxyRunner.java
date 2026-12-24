@@ -92,7 +92,7 @@ public class ProxyRunner {
             c.lastOk = ProxyCore.now();
         }
         if (off) { change(c); return new JSONObject().put("offline", true); }
-        c.pulse = ProxyCore.clock.scheduleWithFixedDelay(() -> ProxyCore.io.execute(() -> pulse(c)), PULSE, PULSE, TimeUnit.MILLISECONDS);
+        c.pulse = ProxyCore.clock.scheduleWithFixedDelay(() -> ProxyCore.io.execute(() -> pulse(c, false)), PULSE, PULSE, TimeUnit.MILLISECONDS);
         fill(c);
         change(c);
         return new JSONObject().put("ok", true).put("ip", c.env.ip);
@@ -133,13 +133,14 @@ public class ProxyRunner {
             r = new JSONObject();
             try { r.put("ok", false).put("error", ProxyCore.fehler(t)); } catch (JSONException ignored) {}
         }
-        boolean end = false;
+        boolean end = false, look = false;
         synchronized (this) {
             c.act.remove(i);
             if (!c.state.equals("run")) return;
             boolean ok = r.optBoolean("ok");
             if (!ok && c.paused) { c.redo.add(i); return; } // waehrend das Internet weg war: spaeter nochmal
-            if (ok) c.lastGood = ProxyCore.now();
+            if (ok) c.lastGood = c.lastOk = ProxyCore.now();
+            else if (ProxyCore.now() - c.lastOk > 3000) look = true; // nur noch Fehlschlaege: liegt es am eigenen Internet?
             Entry e = new Entry();
             e.i = i; e.r = r; e.at = ProxyCore.now(); e.t = System.currentTimeMillis();
             e.hit = ok && c.goal != null && fits(c.goal, r);
@@ -148,7 +149,9 @@ public class ProxyRunner {
             if (ok) c.ok++; else c.bad++;
             if (e.hit) end = ++c.hits >= c.goalN();
         }
-        if (end) end(c, "end"); else fill(c);
+        if (end) { end(c, "end"); return; }
+        fill(c);
+        if (look) pulse(c, true); // dieser Faden hat gerade nichts anderes zu tun
     }
 
     private static boolean fits(JSONObject g, JSONObject r) {
@@ -160,11 +163,10 @@ public class ProxyRunner {
     }
 
     /** Ist das eigene Internet noch da? Sonst gaelten ploetzlich alle Proxys als tot. */
-    private void pulse(Run c) {
+    private void pulse(Run c, boolean now) {
         long t = ProxyCore.now();
         synchronized (this) {
-            if (c.pulsing || !c.state.equals("run")) return;
-            if (!c.paused && t - c.lastGood < PULSE) { c.lastOk = Math.max(c.lastOk, c.lastGood); return; }
+            if (c.pulsing || !c.state.equals("run") || (!now && !c.paused && t - c.lastOk < PULSE)) return;
             c.pulsing = true;
         }
         boolean ok = ProxyCore.online(c.net), again = false, off = false;
@@ -187,7 +189,7 @@ public class ProxyRunner {
         c.paused = true;
         c.pausedAt = ProxyCore.now();
         for (Entry e : new ArrayList<>(c.log)) {
-            if (e.r == null || e.r.optBoolean("ok") || e.undone || e.at < c.lastOk) continue;
+            if (e.r == null || e.r.optBoolean("ok") || e.undone || e.at <= c.lastOk - 2000) continue;
             e.undone = true; // Fehlschlaege seit der letzten sicheren Verbindung zuruecknehmen
             Entry b = new Entry();
             b.i = e.i;
@@ -204,7 +206,7 @@ public class ProxyRunner {
         synchronized (this) {
             if (c.tailing) return;
             boolean ask = false;
-            if (ProxyCore.now() - c.lastGood > 2000) for (Entry e : c.log) if (e.r != null && !e.r.optBoolean("ok") && !e.undone && e.at >= c.lastOk) ask = true;
+            for (Entry e : c.log) if (e.r != null && !e.r.optBoolean("ok") && !e.undone && e.at >= c.lastOk) ask = true;
             c.tailing = ask;
         }
         if (c.tailing) {
@@ -213,6 +215,7 @@ public class ProxyRunner {
                 c.tailing = false;
                 if (!c.state.equals("run") || c.paused) return;
                 if (!ok) { pause(c); return; }
+                if (!c.act.isEmpty() || !c.redo.isEmpty()) return; // inzwischen geht es schon weiter
             }
         }
         end(c, "end");

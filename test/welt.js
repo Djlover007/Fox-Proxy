@@ -27,16 +27,21 @@ function dienst(q, r) {
   if (p === '/big') { const n = +u.searchParams.get('bytes') || +u.search.replace(/\D/g, '') || 1e6; r.writeHead(200, { 'Content-Length': n }); return r.end(Buffer.alloc(n)); }
   if (p === '/liste') return go(200, 'text/plain', st.liste || '');
   if (p === '/seite') { st.seite.push({ ip, cookie: q.headers.cookie || '' }); return go(200, 'text/html', `<!doctype html><title>Testseite</title><meta name=viewport content="width=device-width"><h1 id=ip>${ip}</h1><p id=c>${q.headers.cookie || 'kein Cookie'}</p>`, { 'Set-Cookie': 'fuchs=' + st.seite.length + '; Max-Age=86400' }); }
-  // Versucht auf mehreren Wegen, ueber WebRTC am Proxy vorbei nach draussen zu kommen
-  if (p === '/rtc') { const h = u.searchParams.get('h'); return go(200, 'text/html', `<!doctype html><title>rtc</title><meta name=viewport content="width=device-width"><pre id=o>laeuft</pre><iframe id=f1 srcdoc="<p>x"></iframe><iframe id=f2 src="/leer"></iframe><script>
-const o=document.getElementById('o'),c=[],weg=[];async function v(n,W){try{const K=W&&(W.RTCPeerConnection||W.webkitRTCPeerConnection);if(!K){weg.push(n+':aus');return}weg.push(n+':AN');const p=new K({iceServers:[{urls:'stun:${h}:8400'}]});p.createDataChannel('x');p.onicecandidate=e=>{if(e.candidate)c.push(e.candidate.candidate)};await p.setLocalDescription(await p.createOffer())}catch(e){weg.push(n+':'+e)}}
-(async()=>{await v('Seite',window);
-let f=document.createElement('iframe');document.body.appendChild(f);await v('neues Fenster',f.contentWindow);f=document.createElement('iframe');document.body.appendChild(f);await v('ueber window[n]',window[window.length-1]);
-f=document.createElement('iframe');document.body.appendChild(f);await v('ueber frames',frames[frames.length-1]);f=document.createElement('iframe');document.body.appendChild(f);await v('ueber document',f.contentDocument.defaultView);
-document.body.insertAdjacentHTML('beforeend','<iframe name=ix></iframe>');await v('ueber Namen',window['ix']);f=document.createElement('object');f.data='about:blank';document.body.appendChild(f);await v('object',f.contentWindow);
-f=document.createElement('iframe');f.src='javascript:1';document.body.appendChild(f);await v('javascript:',f.contentWindow);await new Promise(r=>setTimeout(r,1200));await v('srcdoc',document.getElementById('f1').contentWindow);await v('gleiche Seite',window[1]);
-await new Promise(r=>setTimeout(r,3000));o.textContent='fertig '+JSON.stringify({c,weg})})().catch(e=>o.textContent='fertig Fehler '+e)</script>`); }
-  if (p === '/leer') return go(200, 'text/html', '<p>leer</p>');
+  // Versucht auf vielen Wegen, ueber WebRTC am Proxy vorbei nach draussen zu kommen
+  if (p === '/rtc') { const h = u.searchParams.get('h'), innen = "try{parent.innen(NAME,window.RTCPeerConnection||window.webkitRTCPeerConnection)}catch(e){}"; return go(200, 'text/html', `<!doctype html><title>rtc</title><meta name=viewport content="width=device-width"><pre id=o style="white-space:pre-wrap">laeuft</pre>
+<script>const o=document.getElementById('o'),c=[],an=[],aus=[];async function v(n,K){try{if(!K){aus.push(n);return}an.push(n);const p=new K({iceServers:[{urls:'stun:${h}:8400'}]});p.createDataChannel('x');p.onicecandidate=e=>{if(e.candidate)c.push(e.candidate.candidate.split(' ').slice(4,8).join(' '))};await p.setLocalDescription(await p.createOffer())}catch(e){an.push(n+':'+e)}}
+const R=w=>w&&(w.RTCPeerConnection||w.webkitRTCPeerConnection);window.innen=v;v('Seite',R(window));</script>
+<iframe name=fest></iframe><script>v('fester Rahmen sofort ueber window[0]',R(window[0]))</script>
+<iframe id=f1 srcdoc="<script>${innen.replace('NAME', "'Skript im srcdoc'")}</script>"></iframe><iframe id=f2 src="/leer?rtc=1"></iframe><iframe id=f3 sandbox="allow-scripts" src="/leer?rtc=2"></iframe>
+<script>const B=document.body,neu=()=>{const f=document.createElement('iframe');return f};let f;
+B.appendChild(f=neu());v('appendChild contentWindow',R(f.contentWindow));B.appendChild(neu());v('appendChild window[n]',R(window[window.length-1]));B.append(neu());v('append frames[n]',R(frames[frames.length-1]));B.insertBefore(neu(),B.firstChild);v('insertBefore window[0]',R(window[0]));
+B.insertAdjacentHTML('beforeend','<iframe name=ix></iframe>');v('insertAdjacentHTML Name',R(window.ix));const d=document.createElement('div');B.appendChild(d);d.innerHTML='<iframe name=iy></iframe>';v('innerHTML Name',R(window.iy));d.outerHTML='<div><iframe name=iz></iframe></div>';v('outerHTML Name',R(window.iz));
+const fr=document.createDocumentFragment();fr.appendChild(neu());B.appendChild(fr);v('Fragment',R(window[window.length-1]));document.write('<iframe name=iw></iframe>');v('document.write Name',R(window.iw));B.appendChild(f=neu());v('contentDocument',R(f.contentDocument.defaultView));f.contentDocument.write('<script>${innen.replace('NAME', "\\'Skript in leerem Rahmen\\'")}<\\/script>');f.contentDocument.close();
+B.appendChild(f=neu());v('open() im Rahmen',R(f.contentDocument.open()&&f.contentWindow));f=document.createElement('object');f.data='about:blank';B.appendChild(f);v('object',R(f.contentWindow));f=neu();f.src='javascript:${innen.replace('NAME', "%22javascript:%22").replace(/"/g, '')}';B.appendChild(f);
+f=neu();f.src=URL.createObjectURL(new Blob(['<script>${innen.replace('NAME', "\\'Skript im Blob\\'")}<\\/script>'],{type:'text/html'}));B.appendChild(f);window.addEventListener('message',e=>{if(e.data==='hallo')v('postMessage-Quelle',R(e.source))});B.appendChild(f=neu());{const s=document.createElement('script');s.textContent="top.postMessage('hallo','*')";f.contentDocument.body.appendChild(s)}
+setTimeout(()=>{v('spaeter window[1]',R(window[1]));let n=0;for(let i=0;i<window.length;i++)try{if(R(window[i]))n++}catch(e){}v('spaeter alle: '+n,n?R([...Array(window.length)].map((_,i)=>window[i]).find(w=>{try{return R(w)}catch(e){}})):0)},1500);
+setTimeout(()=>{o.textContent='fertig '+JSON.stringify({c,an,aus:aus.length})},5500);</script>`); }
+  if (p === '/leer') { const n = u.searchParams.get('rtc'); return go(200, 'text/html', n === '1' ? `<p>leer<script>parent.innen('Skript auf eigener Seite im Rahmen',window.RTCPeerConnection)</script>` : n === '2' ? `<p>leer<script>if(window.RTCPeerConnection){const p=new RTCPeerConnection({iceServers:[{urls:'stun:'+location.hostname+':8400'}]});p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}</script>` : '<p>leer</p>'); }
   if (p === '/401') { st.login.push(q.headers.authorization || ''); return go(401, 'text/html', '<h1>Anmeldung</h1>', { 'WWW-Authenticate': 'Basic realm="Seite"' }); }
   if (p === '/speicher') return go(200, 'text/html', `<!doctype html><title>Speicher</title><meta name=viewport content="width=device-width"><p id=o></p><script>o.textContent='alt='+(localStorage.fuchs||'nichts')+' cookie='+(document.cookie||'keiner');localStorage.fuchs='da';document.cookie='js=1;max-age=9999'</script>`);
   go(404, 'text/plain', 'nein');
@@ -98,7 +103,7 @@ async function start() {
   await listen(net.createServer(c => { c.on('error', () => {}); const t = setInterval(() => { try { c.write('H'); } catch (e) {} }, 700); c.on('close', () => clearInterval(t)); }), P.tropf);
   await listen(net.createServer(c => { c.on('error', () => {}); }), P.stumm); await listen(httpProxy({ noConnect: true }), P.ohne_https);
   await listen(net.createServer(c => { c.on('error', () => {}); c.destroy(); }), P.zu); await listen(httpProxy({ redirect: true }), P.umleitung);
-  await listen(httpProxy({ slow: 900 }), P.langsam); await listen(httpProxy({ via: true, xff: () => '192.0.2.77' }), P.fremd);
+  st.ls = httpProxy({ slow: 900 }); await listen(st.ls, P.langsam); await listen(httpProxy({ via: true, xff: () => '192.0.2.77' }), P.fremd);
   for (const [port, inner] of [[P.einzeln, socks4()], [P.einzeln_h, httpProxy({ slow: 1200 })]]) { let busy = false; await listen(net.createServer(c => { c.on('error', () => {}); if (busy) return c.destroy(); busy = true; c.on('close', () => { busy = false; }); inner.emit('connection', c); }), port); }
   { const inner = httpProxy(); let n = 0; await listen(net.createServer(c => { c.on('error', () => {}); if (n++ % 50) return; inner.emit('connection', c); }), P.wackelig); st.wackeln = () => { n = 0; }; }
   { const inner = httpProxy(); await listen(net.createServer(c => { c.on('error', () => {}); c.once('data', d => { if (/^CONNECT/.test(d)) return; c.unshift(d); inner.emit('connection', c); c.resume(); }); }), P.haenger); } // CONNECT bleibt ohne Antwort
@@ -109,5 +114,10 @@ async function start() {
 }
 /** Adressen der eigenen Dienste, passend zu C in core.js / ProxyCore.java */
 const dienste = (h = 'localhost') => ({ GEO: `http://${h}:8200/geo`, TRACE: `http://${h}:8200/trace`, JUDGE: [`http://${h}:8200/judge`, `http://${h}:8200/azenv`], TLS: [`https://${h}:8243/trace`], HTML: `http://${h}:8200/html`, SPEED: [`https://${h}:8243/big?bytes=`, `http://${h}:8200/big?bytes=`], ME: [`http://${h}:8200/trace`, `http://${h}:8200/me`], NET: [[`http://${h}:8200/ok`, '']] });
-module.exports = { start, stop: () => servers.forEach(s => s.close()), st, P, OWN, EXIT, dienste, ca: () => { cert('gut'); return DIR + '/gut.pem'; }, jks: () => { cert('gut'); const f = DIR + '/ts.jks'; if (!fs.existsSync(f)) execFileSync('keytool', ['-importcert', '-noprompt', '-alias', 'gut', '-file', DIR + '/gut.pem', '-keystore', f, '-storepass', 'changeit'], { stdio: 'ignore' }); return f; } };
+/** Internet aus und an: Pruefdienste und der langsame Proxy sind dann sofort nicht mehr erreichbar */
+async function netz(an) {
+  st.meAn = st.geoAn = st.traceAn = an;
+  if (!an) { st.ls.close(); if (st.ls.closeAllConnections) st.ls.closeAllConnections(); } else { st.ls = httpProxy({ slow: 900 }); await listen(st.ls, P.langsam); }
+}
+module.exports = { start, netz, stop: () => servers.forEach(s => s.close()), st, P, OWN, EXIT, dienste, ca: () => { cert('gut'); return DIR + '/gut.pem'; }, jks: () => { cert('gut'); const f = DIR + '/ts.jks'; if (!fs.existsSync(f)) execFileSync('keytool', ['-importcert', '-noprompt', '-alias', 'gut', '-file', DIR + '/gut.pem', '-keystore', f, '-storepass', 'changeit'], { stdio: 'ignore' }); return f; } };
 if (require.main === module) start().then(() => console.log('laeuft', P));

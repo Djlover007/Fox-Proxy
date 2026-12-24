@@ -312,9 +312,9 @@ async function initSecure(){
   calm();
   if(lost)toast('Der verschlüsselte Speicher war nicht lesbar. Hol deine Proxys aus einer Sicherung zurück.',8000);
 }
-function flush(k){if(!(k in secV))return;clearTimeout(secT[k]);var v=secV[k];delete secV[k];
-  P.secSet({key:k,value:JSON.stringify(v)}).catch(function(){toast('Speichern ging nicht.');});}
-function flushAll(){Object.keys(secV).forEach(flush);}
+function flush(k){if(!(k in secV))return null;clearTimeout(secT[k]);var v=secV[k];delete secV[k];
+  return P.secSet({key:k,value:JSON.stringify(v)}).catch(function(){toast('Speichern ging nicht.');});}
+function flushAll(){return Promise.all(Object.keys(secV).map(flush));}
 function saveSec(k,v){if(!SEC){save(k,v);return;}secV[k]=v;clearTimeout(secT[k]);secT[k]=setTimeout(function(){flush(k);},500);}
 window.addEventListener('pagehide',flushAll);
 var myIp=load('fp-ip','');
@@ -466,7 +466,7 @@ async function startRun(items,opt){
   catch(e){o={err:errText(e)};}
   if(run!==me||o.stopped)return;
   if(o.offline||o.err){
-    run=null;dropRun(me);
+    run=null;dropRun(me);ackRun(me);
     if(me.goal)list=[];
     render();toast(o.offline?'Kein Internet. Deine alten Ergebnisse bleiben, wie sie sind.':'Test ging nicht: '+o.err,6000);return;
   }
@@ -498,8 +498,9 @@ function catchUp(){if(run&&run.on)P.runState({since:run.seq}).then(function(e){i
 function dropRun(me){
   me.items.forEach(unwait);
   try{localStorage.removeItem('fp-run');}catch(e){}
-  P.runAck({id:me.id}).catch(function(){});
 }
+/* Erst wenn hier alles gespeichert ist, darf die App ihre Ergebnisse vergessen */
+function ackRun(me){flushAll().then(function(){return P.runAck({id:me.id});}).catch(function(){});}
 /* Nicht mehr getestet: altes Ergebnis zurückholen */
 function unwait(x){if(x.st==='wait'||x.st==='run'){if(x.old){x.st=x.old.st;x.r=x.old.r;}if(x.st==='run')x.st='wait';}delete x.old;}
 function syncFavs(items){var F={};favs.forEach(function(f){F[keyOf(f)]=f;});
@@ -507,7 +508,7 @@ function syncFavs(items){var F={};favs.forEach(function(f){F[keyOf(f)]=f;});
 function finish(state){
   var me=run;if(!me)return;
   run=null;dropRun(me);syncFavs(me.items);endCollect(me);
-  var n=cleanUp();persist();syncWatch(false);
+  var n=cleanUp();persist();ackRun(me);syncWatch(false);
   if(me.quiet)later();else render();
   var cl=n?' '+(n===1?'Ein toter':n+' tote')+' aus „Gesammelt“ entfernt.':'';
   if(state==='stop')toast('Test gestoppt.'+cl);

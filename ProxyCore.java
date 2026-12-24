@@ -959,12 +959,12 @@ public class ProxyCore {
         put(r, d.g);
 
         // Alles Weitere gleichzeitig, aber hoechstens drei auf einmal: mehr erlauben viele Proxys nicht
-        final long lim = Math.min(to, Math.max(4000, d.ms * 5 + 2000));
+        final long[] lim = {Math.min(to, Math.max(4000, d.ms * 5 + 2000))};
         final boolean v6 = base.host.indexOf(':') >= 0;
         final long[] sum = {d.ms, 1};
         List<Task> jobs = new ArrayList<>(); // jede liefert true, wenn ihr Ergebnis feststeht
         if (a.optBoolean("https", true)) jobs.add(new Task(p, ask -> {
-            final long end = now() + lim;
+            final long end = now() + lim[0];
             List<Job<Boolean>> l = new ArrayList<>();
             for (final String u : TLS) l.add((c, h) -> { Resp x = ask.get(c, u, Opt.of(end - now(), 2048).con(con)); if (x.code != 200) throw new PxErr("Antwort " + x.code); return true; });
             try {
@@ -983,7 +983,7 @@ public class ProxyCore {
             Judge j = new Judge(); // SOCKS fasst Kopfzeilen nicht an, und wer schon die eigene IP zeigt, ist durchschaut
             j.ip = norm(r.optString("ip"));
             if (!p.type.startsWith("socks") && !env.ips.contains(j.ip)) {
-                final long end = now() + lim;
+                final long end = now() + lim[0];
                 List<Job<Judge>> l = new ArrayList<>();
                 for (final String u : JUDGE) l.add((c, h) -> { Judge x = parseJudge(ask.get(c, u, Opt.of(end - now(), 65536).con(con))); if (x == null) throw new PxErr("Unbrauchbare Antwort"); return x; });
                 j = first(ctx, l);
@@ -999,13 +999,13 @@ public class ProxyCore {
             return true;
         }));
         if (a.optBoolean("tamper", false) && !env.html.isEmpty()) jobs.add(new Task(p, ask -> {
-            Resp h = ask.get(ctx, HTML, Opt.of(lim, 65536).con(con));
+            Resp h = ask.get(ctx, HTML, Opt.of(lim[0], 65536).con(con));
             if (h.code != 200) return false;
             put(r, "html", flat(h.body).equals(flat(env.html)) ? "ok" : "bad");
             return true;
         }));
         if (d.trace) jobs.add(new Task(p, ask -> { // Anbieter und Art nachreichen
-            Geo g = parseGeo(ask.get(ctx, GEO, Opt.of(lim, 16384).con(con)));
+            Geo g = parseGeo(ask.get(ctx, GEO, Opt.of(lim[0], 16384).con(con)));
             if (g != null) put(r, g);
             return g != null;
         }));
@@ -1031,6 +1031,7 @@ public class ProxyCore {
         List<Check> all = new ArrayList<>();
         for (final Task t : jobs) all.add(t::run);
         pool(3, all);
+        lim[0] = Math.min(lim[0], 5000);
         for (Task t : jobs) { // was offen blieb, nochmal: diesmal allein
             if (t.done || !t.asked) continue;
             if (ctx.off || now() - t0 > to * 2) break;

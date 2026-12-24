@@ -152,12 +152,13 @@ jobs:
         run: |
           D=$(cygpath -m "$PWD"); export WELT_DIR="$(cygpath -m "$RUNNER_TEMP")/welt" NODE_PATH="$D/windows/node_modules" SHOTS="$D/ergebnis" MSYS_NO_PATHCONV=1
           export NODE_EXTRA_CA_CERTS=$(node -e "console.log(require('./test/welt.js').ca())")
+          export FOX_EXE="$D/windows/dist/win-unpacked/Fox Proxy.exe"
           node test/kern.js; node test/desktop.js
       - name: Bilder in den Zweig "test-ergebnis-win" legen
         if: always()
         shell: bash
         run: |
-          [ -d ergebnis ] || exit 0
+          [ -n "$(ls ergebnis 2>/dev/null)" ] || exit 0
           cd ergebnis && git init -q -b test-ergebnis-win && git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Testlauf ${{ github.run_number }}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-ergebnis-win

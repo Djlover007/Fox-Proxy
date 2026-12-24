@@ -43,7 +43,8 @@ class Runner {
     c.act.delete(i);
     if (c.state !== 'run') return;
     if (!r.ok && c.paused) { c.redo.push(i); return; } // waehrend das Internet weg war: spaeter nochmal
-    if (r.ok) c.lastGood = Date.now();
+    if (r.ok) c.lastGood = c.lastOk = Date.now();
+    else if (Date.now() - c.lastOk > 3000) this.pulse(c, true); // nur noch Fehlschlaege: liegt es am eigenen Internet?
     const hit = !!(r.ok && c.goal && this.fits(c.goal, r));
     c.log.push({ i, k: x.key, r, t: Date.now(), it: hit ? x : undefined });
     c.done++; if (r.ok) c.ok++; else c.bad++;
@@ -53,9 +54,8 @@ class Runner {
   fits(g, r) { return r.html !== 'bad' && r.cert !== 'bad' && !r.weak && (!g.max || r.ms <= g.max) && (!g.https || r.https === true) && (!g.nodc || (!!r.kind && r.kind !== 'dc')) && (!g.cc || r.cc === g.cc); }
 
   /** Ist das eigene Internet noch da? Sonst gaelten ploetzlich alle Proxys als tot. */
-  async pulse(c) {
-    if (c.pulsing || c.state !== 'run') return;
-    if (!c.paused && Date.now() - c.lastGood < PULSE) { c.lastOk = Math.max(c.lastOk, c.lastGood); return; }
+  async pulse(c, now) {
+    if (c.pulsing || c.state !== 'run' || (!now && !c.paused && Date.now() - c.lastOk < PULSE)) return;
     c.pulsing = true;
     const t = Date.now(), ok = await core.online(c.net);
     c.pulsing = false;
@@ -68,17 +68,18 @@ class Runner {
   }
   pause(c) {
     c.paused = true; c.pausedAt = Date.now();
-    for (const e of c.log.slice()) if (e.r && !e.r.ok && !e.undone && e.t >= c.lastOk) { // Ergebnisse seit der letzten sicheren Verbindung zuruecknehmen
+    for (const e of c.log.slice()) if (e.r && !e.r.ok && !e.undone && e.t > c.lastOk - 2000) { // Ergebnisse seit der letzten sicheren Verbindung zuruecknehmen
       e.undone = true; c.log.push({ i: e.i, k: e.k, back: 1 }); c.done--; c.bad--; c.redo.push(e.i);
     }
     this.soon(c); this.change(c);
   }
   async tail(c) { // Die letzten Fehlschlaege nur glauben, wenn das Internet noch da ist
     if (c.tailing) return;
-    if (c.log.some(e => e.r && !e.r.ok && !e.undone && e.t >= c.lastOk) && Date.now() - c.lastGood > 2000) {
+    if (c.log.some(e => e.r && !e.r.ok && !e.undone && e.t >= c.lastOk)) {
       c.tailing = true; const ok = await core.online(c.net); c.tailing = false;
       if (c.state !== 'run' || c.paused) return;
       if (!ok) { this.pause(c); return; }
+      if (c.act.size || c.redo.length) return; // inzwischen geht es schon weiter
     }
     this.end(c, 'end');
   }

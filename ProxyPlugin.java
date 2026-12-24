@@ -195,12 +195,18 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
         });
     }
 
-    /** WebRTC baut eigene Verbindungen am Proxy vorbei auf und verraet so die echte IP: im Proxy-Browser abschalten. */
-    private static final String NO_RTC = "(function(){function off(w){['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport'].forEach(function(k){"
-            + "try{Object.defineProperty(w,k,{value:undefined,writable:false,configurable:false});}catch(e){}});}off(window);"
-            + "[window.HTMLIFrameElement,window.HTMLFrameElement,window.HTMLObjectElement].forEach(function(T){if(T)['contentWindow','contentDocument'].forEach(function(p){"
-            + "var d=Object.getOwnPropertyDescriptor(T.prototype,p);if(!d||!d.get||!d.configurable)return;Object.defineProperty(T.prototype,p,{configurable:false,enumerable:true,get:function(){"
-            + "var v=d.get.call(this);try{off(p==='contentWindow'?v:v.defaultView);}catch(e){}return v;}});});});})();";
+    /** Aeltere WebView ohne eigene Profile: beim ersten Besuch in dieser Sitzung alten Speicher der Seite leeren. */
+    private static final String FRESH = "(function(){try{if(sessionStorage.getItem('__fox'))return;sessionStorage.setItem('__fox','1');localStorage.clear();}catch(e){}})();";
+
+    private String noRtc() throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        try (InputStream is = getContext().getResources().openRawResource(R.raw.no_rtc)) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) > 0) b.write(buf, 0, n);
+        }
+        return new String(b.toByteArray(), StandardCharsets.UTF_8);
+    }
 
     /** Reste frueherer Sitzungen im Proxy-Browser loeschen: Cookies und Speicher der Seiten, nie die eigenen Einstellungen. */
     private void wipeOld() {
@@ -228,6 +234,8 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
     }
 
     private void showBrowser(final ProxyCore.Px p, String start) {
+        final String guard;
+        try { guard = noRtc(); } catch (IOException e) { return; }
         if (browser != null) { try { browser.dismiss(); } catch (Exception ignored) {} }
         final Context c = getActivity();
         final int brand = Color.parseColor("#F57C1F");
@@ -285,7 +293,8 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
             wipeShared();
         }
         final boolean early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
-        if (early) WebViewCompat.addDocumentStartJavaScript(wv, NO_RTC, Collections.singleton("*"));
+        final String js = (own ? "" : FRESH) + guard;
+        if (early) WebViewCompat.addDocumentStartJavaScript(wv, js, Collections.singleton("*"));
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -302,7 +311,7 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
 
             @Override
             public void onPageStarted(WebView view, String u, android.graphics.Bitmap f) {
-                if (!early) view.evaluateJavascript(NO_RTC, null);
+                if (!early) view.evaluateJavascript(js, null);
                 if (!url.hasFocus()) url.setText(u);
             }
 

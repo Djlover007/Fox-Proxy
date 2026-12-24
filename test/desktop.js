@@ -2,20 +2,22 @@
 // Windows-App (Electron) von aussen bedienen, gegen die Testwelt. Aufruf: DISPLAY=:99 NODE_PATH=<Ordner mit playwright-core> node test/desktop.js
 const { _electron } = require('playwright-core'), fs = require('fs'), path = require('path'), cp = require('child_process'), http = require('http');
 const W = require('./welt.js'), { st, P } = W, ROOT = path.join(__dirname, '..'), WIN = path.join(ROOT, 'windows'), TMP = require('os').tmpdir(), UD = process.env.UD || path.join(TMP, 'ud8'), SHOTS = process.env.SHOTS || path.join(TMP, 'shots'); fs.mkdirSync(SHOTS, { recursive: true });
-let bad = 0; const T = (n, c, x) => { console.log((c ? 'ok    ' : 'FEHLT ') + n + (x === undefined ? '' : '  | ' + (typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 500))); if (!c) bad++; };
+let DIR = '', bad = 0; const T = (n, c, x) => { console.log((c ? 'ok    ' : 'FEHLT ') + n + (x === undefined ? '' : '  | ' + (typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 500))); if (!c) bad++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms)), errs = [];
 const px = (n, t = 'http', cred = '') => `${t === 'auto' ? '' : t + '://'}${cred ? cred + '@' : ''}127.0.0.1:${P[n] || n}`;
 async function launch(keep) {
   if (!keep) fs.rmSync(UD, { recursive: true, force: true });
   fs.mkdirSync(path.join(WIN, 'app'), { recursive: true });
   for (const f of ['index.html', 'qrcode.js']) fs.copyFileSync(path.join(ROOT, f), path.join(WIN, 'app', f));
-  const app = await _electron.launch({ executablePath: path.join(WIN, 'node_modules/electron/dist/electron' + (process.platform === 'win32' ? '.exe' : '')), args: ['--no-sandbox', '--user-data-dir=' + UD, '--password-store=basic', WIN], env: Object.assign({}, process.env, { NODE_EXTRA_CA_CERTS: W.ca(), http_proxy: '', https_proxy: '', HTTP_PROXY: '', HTTPS_PROXY: '' }) });
+  const EXE = process.env.FOX_EXE; // fertig gepackte App, sonst Electron aus node_modules
+  const app = await _electron.launch({ executablePath: EXE || path.join(WIN, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', '--user-data-dir=' + UD, '--password-store=basic'].concat(EXE ? [] : [WIN]), env: Object.assign({}, process.env, { NODE_EXTRA_CA_CERTS: W.ca(), http_proxy: '', https_proxy: '', HTTP_PROXY: '', HTTPS_PROXY: '' }) });
+  DIR = await app.evaluate(({ app }) => app.getAppPath());
   await app.evaluate(({ safeStorage, Notification }, [dir, C]) => {
     try { safeStorage.setUsePlainTextEncryption(true); } catch (e) {}
     const q = m => process.mainModule.require(m); Object.assign(q(dir + '/core.js').C, C);
     global.NOTES = []; Notification.prototype.show = function () { global.NOTES.push(this.title + ' | ' + this.body); }; Notification.isSupported = () => true;
     const f = global.fetch; global.fetch = (u, o) => (/raw\.githubusercontent\.com/.test(String(u)) ? f('http://localhost:8200/liste', o) : f(u, o));
-  }, [WIN, W.dienste()]);
+  }, [DIR, W.dienste()]);
   const w = await app.firstWindow(); w.on('pageerror', e => errs.push(String(e))); w.on('console', m => { if (m.type() === 'error' && !/ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
   await w.waitForTimeout(1500);
   const ev = s => w.evaluate(s), until = async (s, ms = 30000) => { const e = Date.now() + ms; while (!(await ev(s))) { if (Date.now() > e) return false; await sleep(80); } return true; };
@@ -23,7 +25,7 @@ async function launch(keep) {
 }
 (async () => {
   await W.start(); let a = await launch(), { app, w, ev, until, notes, toast } = a;
-  const main = f => app.evaluate(f), txt = () => ev("document.querySelector('#main').innerText");
+  const txt = () => ev("document.querySelector('#main').innerText");
   // ---- Test ueber die Oberflaeche ----
   await w.fill('#inp', [px('sauber'), px('offen'), px('anonym'), px('werbung'), px('mitm'), px('ohne_https'), px('socks5', 'socks5'), px('socks5_pw', 'socks5', 'bob:geheim'), px('socks4', 'socks4'), px('http_pw', 'http', 'bob:geh%25eim'), px('langsam', 'auto'), px(1)].join('\n'));
   await w.click('[data-act=start]'); await until('!run', 30000); let r = JSON.parse(await ev('JSON.stringify(list)')), by = n => r.find(x => x.port === (P[n] || n));
@@ -34,7 +36,7 @@ async function launch(keep) {
   await ev('closeSheet()'); await w.click('[data-k=nodc]'); await sleep(200); T('Filter "Kein Rechenzentrum"', (await txt()).includes('0 angezeigt')); await w.click('[data-k=nodc]');
   // ---- Antippen waehrend des Tests ----
   await ev(`list=parse(Array.from({length:900},(_,i)=>['http://','socks5://'][i%2]+'n'+i+'.localhost.de:'+(i%2?${P.socks5}:${P.sauber})).join('\\n')).map(x=>x);0`);
-  await main(() => { const c = process.mainModule.require('./core.js'), f = c.runTest; global.ALT = f; c.runTest = async (x, a, e) => { await new Promise(r => setTimeout(r, 300 + Math.random() * 500)); return f(x, Object.assign({}, a, { host: '127.0.0.1' }), e); }; }).catch(async () => { await app.evaluate((_, d) => { const c = process.mainModule.require(d + '/core.js'), f = c.runTest; global.ALT = f; c.runTest = async (x, a, e) => { await new Promise(r => setTimeout(r, 300 + Math.random() * 500)); return f(x, Object.assign({}, a, { host: '127.0.0.1' }), e); }; }, WIN); });
+  await app.evaluate((_, d) => { const c = process.mainModule.require(d + '/core.js'), f = c.runTest; global.ALT = f; c.runTest = async (x, a, e) => { await new Promise(r => setTimeout(r, 300 + Math.random() * 500)); return f(x, Object.assign({}, a, { host: '127.0.0.1' }), e); }; }, DIR);
   await ev('set.par=10;resetView();render();startRun(list);0'); await until("list.filter(x=>x.st==='ok').length>12"); await ev("$('#main').scrollTop=document.querySelector('.list').offsetTop-$('#main').offsetTop"); await sleep(200); let hit = 0, down = 0;
   await ev("document.addEventListener('pointerdown',e=>{const b=e.target.closest('.pc');window.DOWN=b?b.dataset.q:''},true)");
   for (let i = 0; i < 44; i++) { // Es zaehlt, ob genau der Proxy aufgeht, auf dem der Finger lag
@@ -51,7 +53,7 @@ async function launch(keep) {
   // ---- Stopp und Offline behalten alte Ergebnisse ----
   await ev('set.par=3;startRun(list);0'); await sleep(1500); await w.click('[data-act=stop]'); await until('!run'); T('Stopp: noch nicht Getestete behalten ihr altes Ergebnis', await ev("list.every(x=>x.st==='ok'&&!x.old)"), await toast());
   st.meAn = st.traceAn = false; await ev('startRun(list);0'); await until('!run', 20000); T('Offline: nichts wird als tot markiert', await ev("list.every(x=>x.st==='ok'&&!x.old)"), await toast()); st.meAn = st.traceAn = true;
-  await app.evaluate((_, d) => { process.mainModule.require(d + '/core.js').runTest = global.ALT; }, WIN);
+  await app.evaluate((_, d) => { process.mainModule.require(d + '/core.js').runTest = global.ALT; }, DIR);
   // ---- Sammeln und Aufraeumen ----
   st.liste = Array.from({ length: 120 }, (_, i) => '127.0.0.1:' + (20000 + i)).concat(['127.0.0.1:' + P.sauber, '127.0.0.1:' + P.anonym, '127.0.0.1:' + P.werbung]).join('\n');
   await ev("set.par=30;free.types={http:1};set.col={n:2,max:0,https:true,fav:true};favs=favs.filter(f=>f.port!==" + P.sauber + ");colSheet()"); await sleep(300); await w.screenshot({ path: SHOTS + '/d3.png' }); await w.click('[data-act=colgo]'); await sleep(500); await until('!run', 30000);
@@ -70,7 +72,7 @@ async function launch(keep) {
   const curl = u => new Promise(ok => cp.execFile('curl', ['-s', '-m', '8', '--noproxy', '', '-x', 'http://127.0.0.1:8899', u], (e, o) => ok(o || 'ERR')));
   await ev("favs=favs.filter(f=>f.type==='socks5');persist();render()"); await w.click('[data-act=pcsheet]'); await ev("$('#lpSys').checked=false"); await w.click('[data-act=lpgo]'); await sleep(700); T('PC-Adresse laeuft', (await curl('http://localhost:8200/me')).trim() === W.EXIT, await ev('JSON.stringify(lpSt)')); await ev(`favs.push({type:'http',host:'127.0.0.1',port:${P.sauber},user:'',pass:'',st:'ok',r:{ok:true,type:'http',ms:5}});persist()`); await sleep(400); await ev('lpPull()'); await sleep(200); T('Neuer gemerkter Proxy kommt sofort dazu', await ev('lpSt.size===3'), await ev('JSON.stringify(lpSt)')); await ev(`favs.forEach(f=>{if(f.port!==${P.sauber})f.st='bad'});persist()`); await sleep(400); await ev('lpPull()'); await sleep(200); T('Ausgefallene fallen heraus', await ev('lpSt.size===1') && (await curl('http://localhost:8200/me')).trim() === W.EXIT); await ev('closeSheet();P.localStop();lpSt={on:false};0');
   // ---- Waechter ----
-  await app.evaluate((_, d) => { const w = process.mainModule.require(d + '/watcher.js'), c = w.check; w.check = (x, l, o) => c(x, l, Object.assign({}, o, { pause: 1500 })); }, WIN);
+  await app.evaluate((_, d) => { const w = process.mainModule.require(d + '/watcher.js'), c = w.check; w.check = (x, l, o) => c(x, l, Object.assign({}, o, { pause: 1500 })); }, DIR);
   await ev(`favs=[{type:'http',port:${P.sauber}},{type:'http',port:${P.anonym}},{type:'http',port:30011,grp:'Gesammelt'}].map(x=>Object.assign({host:'127.0.0.1',user:'',pass:'',st:'ok',t:1,r:{ok:true,type:'http',ms:9}},x));set.watch=true;abos=[];persist();syncWatch(false);render()`); await sleep(500); await notes();
   st.meAn = st.traceAn = st.geoAn = false; await ev('P.watchNow()'); await sleep(3500); nn = await notes(); T('Waechter ohne Internet: kein Fehlalarm', !nn.length && await ev("favs.every(f=>f.st==='ok')"), nn); st.meAn = st.traceAn = st.geoAn = true;
   await ev(`favs[1].port=30012;persist();syncWatch(false)`); await sleep(300); await ev('P.watchNow()'); await sleep(4500); nn = await notes(); T('Waechter meldet echten Ausfall, Gesammelte bleiben still', nn.length === 1 && /Ein gemerkter Proxy geht nicht mehr \| 127\.0\.0\.1:30012/.test(nn[0]), nn); T('Ergebnis kommt in der Oberflaeche an', await ev("favs.map(f=>f.st).join()==='ok,bad,bad'"), await ev("favs.map(f=>f.st).join()")); await w.screenshot({ path: SHOTS + '/d8.png' });

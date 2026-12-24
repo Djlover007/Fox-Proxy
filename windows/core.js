@@ -454,7 +454,7 @@ async function runTest(ctx, a, env) {
   r.ok = true; r.type = p.type; put(d.g);
 
   // Alles Weitere gleichzeitig, aber hoechstens drei auf einmal: mehr erlauben viele Proxys nicht
-  const lim = Math.min(to, Math.max(4000, d.ms * 5 + 2000)), jobs = []; let sum = d.ms, okN = 1;
+  let lim = Math.min(to, Math.max(4000, d.ms * 5 + 2000)), sum = d.ms, okN = 1; const jobs = [];
   const v6 = net.isIPv6(base.host), own = () => (env.ips.some(x => net.isIPv6(x) === v6) ? env.ips : []);
   /** f liefert true, wenn das Ergebnis feststeht. any: der Proxy hat dabei ueberhaupt geantwortet */
   const job = f => {
@@ -500,7 +500,7 @@ async function runTest(ctx, a, env) {
     try { const x = await ask(ctx, target, { headOnly: true, to }); r.target = { code: x.code, ms: x.ms }; return true; } catch (e) { r.target = { code: 0, error: fehler(e) }; return false; }
   });
   await pool(3, jobs);
-  const mute = () => !jobs.some(j => j.any);
+  const mute = () => !jobs.some(j => j.any); lim = Math.min(lim, 5000);
   for (const j of jobs) { // was offen blieb, nochmal: diesmal allein
     if (j.done || !j.asked) continue;
     if (ctx.off || Date.now() - t0 > to * 2) break;
