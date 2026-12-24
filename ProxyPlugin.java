@@ -260,6 +260,8 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
     }
 
     private void showBrowser(final ProxyCore.Px p, String start) {
+        final LocalRelay station = relay;
+        relay = null;
         final String guard;
         try { guard = noRtc(); } catch (IOException e) { return; }
         if (browser != null) { try { browser.dismiss(); } catch (Exception ignored) {} }
@@ -395,7 +397,7 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
                 ((ViewGroup) wv.getParent()).removeView(wv);
                 if (own) wv.destroy(); else cleanUp(wv, seen);
             } catch (Throwable ignored) {}
-            if (relay != null) { relay.stop(); relay = null; }
+            if (station != null) station.stop();
             // Den Proxy erst kurz danach abschalten: was die Seite beim Schliessen noch schickt, ginge sonst mit der echten IP raus
             final int seq = proxySeq;
             new Handler(Looper.getMainLooper()).postDelayed(() -> {

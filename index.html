@@ -384,7 +384,8 @@ function score(x){
   if(unsafe(r))p=Math.min(p,10);
   return p;
 }
-function relOf(x){var r=x.r||{};return r.relN>1?r.relOk/r.relN:null;}
+function relOf(x){var r=x.r||{};return r.relN>1?r.relOk/r.relN:r.asked>1?r.got/r.asked:null;}
+function relTxt(r){return r.relN>1?r.rel:r.asked>1?r.got+'/'+r.asked:'–';}
 var COLS=[['host','Proxy'],['score','Punkte',1],['ping','Ping',1],['spd','Tempo',1],['cc','Land'],['kind','IP-Art'],['type','Typ'],['anon','Anonymität'],['https','HTTPS'],['rel','Zuverlässig'],['safe','Sicherheit']];
 var DESC={score:1,spd:1,rel:1,https:1,anon:1,safe:1};
 function colVal(x,k){var r=x.r||{};
@@ -419,7 +420,7 @@ function table(rows,src,st){
         (ok?'<td class="n"><b>'+sc+'</b></td><td class="n">'+num(r.ms)+' ms</td>'+(r.speed?'<td class="n">'+(r.speed.ok?spd(r.speed.kbs):'✗')+'</td>':d)+'<td>'+(r.country?flag(r.cc)+' '+esc(r.country):'–')+'</td><td>'+(KNAME[r.kind]||'–')+'</td>'
           :'<td colspan="5" style="color:var(--muted)">'+esc(x.st==='bad'?(r.error||'Geht nicht'):x.st==='run'?'Wird getestet …':'Noch nicht getestet')+'</td>')+
         '<td>'+esc(TNAME[(ok&&r.type)||x.type]||'')+'</td>'+
-        (ok?'<td>'+(ANAME[r.anon]||'–')+'</td><td>'+(r.https==null?'–':r.https?'Ja':'Nein')+'</td><td>'+(r.relN>1?esc(r.rel):'–')+'</td><td>'+safeTxt(r)+'</td>':e+e+e+e)+
+        (ok?'<td>'+(ANAME[r.anon]||'–')+'</td><td>'+(r.https==null?'–':r.https?'Ja':'Nein')+'</td><td>'+esc(relTxt(r))+'</td><td>'+safeTxt(r)+'</td>':e+e+e+e)+
         (fav?'<td title="'+esc(x.note||'')+'">'+esc([x.grp,expTxt(x),x.note].filter(Boolean).join(' · ')||'–')+'</td>':'')+'</tr>';}).join('')+'</tbody></table></div>';
 }
 function safeTxt(r){return unsafe(r)?'<b style="color:var(--bad)">⚠ Vorsicht</b>':r.weak?'<span style="color:var(--bad)">Wackelig</span>':r.html==='ok'?'<span style="color:var(--good)">Unverändert</span>':'–';}
