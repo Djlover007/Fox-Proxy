@@ -8,9 +8,9 @@ concurrency:
   group: test
   cancel-in-progress: true
 jobs:
-  vergleich:
+  dienste:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: node test/vergleich.js 400
+      - run: node test/dienste.js

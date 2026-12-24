@@ -1,0 +1,25 @@
+'use strict';
+// Woran scheitern die weiteren Pruefungen bei echten Proxys: am Dienst, am Zeitlimit oder daran, dass drei gleichzeitig laufen?
+const core = require('../windows/core.js'), get = async u => (await fetch(u)).text(), C = core.C;
+const cnt = (a, f) => { const m = {}; a.forEach(r => { const k = String(f(r)); m[k] = (m[k] || 0) + 1; }); return JSON.stringify(Object.fromEntries(Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, 8))); };
+const all = async (n, a, f) => { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < a.length) await f(a[i++]); })); };
+(async () => {
+  const B = 'https://raw.githubusercontent.com/'; let l = [];
+  for (const [t, u] of [['http', 'monosans/proxy-list/main/proxies/http.txt'], ['socks5', 'monosans/proxy-list/main/proxies/socks5.txt'], ['socks4', 'monosans/proxy-list/main/proxies/socks4.txt'], ['http', 'proxifly/free-proxy-list/main/proxies/protocols/http/data.txt']])
+    l.push(...(await get(B + u)).split(/\s+/).filter(Boolean).map(x => { const m = /^(?:\w+:\/\/)?([\d.]+):(\d+)$/.exec(x); return m && { type: t, host: m[1], port: +m[2] }; }).filter(Boolean).slice(0, 3000));
+  let s = 23; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; l = l.map(x => [rnd(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 900);
+  const ctx = new core.Ctx(), env = await core.environment(ctx), good = []; console.log('eigene IP', env.ip);
+  await all(80, l, async x => { const p = core.px(x); try { const r = await core.request(ctx, p, C.GEO, { to: 8000, maxBody: 16384 }), g = core.parseGeo(r); if (g) good.push({ p, g, ms: r.ms }); } catch (e) {} });
+  console.log(good.length, 'gehen');
+  const U = { geo: C.GEO, trace: C.TRACE, judge1: C.JUDGE[0], judge1alt: 'http://httpbin.org/get', judge2: C.JUDGE[1], judge3: C.JUDGE[2], tls1: C.TLS[0], tls2: C.TLS[1], apple: C.HTML, example: 'http://example.com/', msft: 'http://www.msftconnecttest.com/connecttest.txt', firefox: 'http://detectportal.firefox.com/canonical.html', ubuntu: 'http://connectivity-check.ubuntu.com/', gstatic: 'http://www.gstatic.com/generate_204' };
+  const one = async (g, k) => { const t = Date.now(); let v; try { const r = await core.request(ctx, g.p, U[k], { to: 9000, maxBody: 30000 }); v = { code: r.code, body: r.body, h: r.headers }; } catch (e) { v = { err: core.fehler(e) }; } v.t = Date.now() - t; return v; };
+  await all(40, good, async g => { g.seq = {}; for (const k of Object.keys(U)) g.seq[k] = await one(g, k); });
+  await all(40, good, async g => { g.par = {}; const ks = ['judge1', 'tls1', 'apple']; await Promise.all(ks.map(async k => { g.par[k] = await one(g, k); })); });
+  const okf = { geo: v => !!(v.code && core.parseGeo(v)), trace: v => !!(v.code && core.parseTrace(v)), judge1: v => !!(v.code && core.parseJudge(v)), judge1alt: v => !!(v.code && core.parseJudge(v)), judge2: v => !!(v.code && core.parseJudge(v)), judge3: v => !!(v.code && core.parseJudge(v)), tls1: v => v.code === 200, tls2: v => v.code === 200, apple: v => v.code === 200 && v.body.trim() === env.html.trim(), example: v => v.code === 200 && /Example Domain/.test(v.body), msft: v => v.body === 'Microsoft Connect Test', firefox: v => v.code === 200 && /canonical/.test(v.body), ubuntu: v => v.code === 204 || v.code === 200, gstatic: v => v.code === 204 };
+  for (const k of Object.keys(U)) { const a = good.map(g => g.seq[k]), ok = a.filter(okf[k]); console.log(`${k.padEnd(10)} ok ${String(ok.length).padStart(3)}/${good.length} | Zeit Mittel ${(ok.reduce((x, v) => x + v.t, 0) / Math.max(1, ok.length)).toFixed(0)} | nicht ok:`, cnt(a.filter(v => !okf[k](v)), v => v.err || 'Antwort ' + v.code + (v.code === 200 ? ' ' + JSON.stringify(String(v.body).slice(0, 50)) : ''))); }
+  for (const k of ['judge1', 'tls1', 'apple']) console.log('gleichzeitig', k, good.filter(g => okf[k](g.par[k])).length, '| einzeln ja, gleichzeitig nein:', good.filter(g => okf[k](g.seq[k]) && !okf[k](g.par[k])).length, cnt(good.filter(g => okf[k](g.seq[k]) && !okf[k](g.par[k])), g => g.par[k].err || g.par[k].code), '| umgekehrt:', good.filter(g => !okf[k](g.seq[k]) && okf[k](g.par[k])).length);
+  console.log('Muster (geo trace judge1 judge1alt judge2 judge3 tls1 tls2 apple example msft firefox ubuntu gstatic):', cnt(good, g => Object.keys(U).map(k => (okf[k](g.seq[k]) ? 1 : 0)).join('')));
+  for (const g of good.filter(g => !okf.judge1(g.seq.judge1)).slice(0, 14)) console.log('\n--', g.p.type, g.p.host + ':' + g.p.port, 'exit', g.g.ip, 'eigene?', env.ips.includes(g.g.ip), '\n   judge1', JSON.stringify(g.seq.judge1).slice(0, 420), '\n   alt', JSON.stringify(g.seq.judge1alt).slice(0, 260), '\n   apple', JSON.stringify(g.seq.apple).slice(0, 260));
+  for (const g of good.filter(g => okf.judge1(g.seq.judge1) && /^http/.test(g.p.type)).slice(0, 6)) console.log('\n++', g.p.host, 'exit', g.g.ip, core.parseJudge(g.seq.judge1), core.parseJudge(g.seq.judge2), core.parseJudge(g.seq.judge3));
+  process.exit(0);
+})().catch(e => { console.log('FEHLER', e); process.exit(1); });

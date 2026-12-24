@@ -17,8 +17,8 @@ function listen(prefix) {
   };
 }
 const P = {};
-['test', 'speed', 'stop', 'myIp', 'fetchText', 'clip', 'copy', 'shareText', 'saveText', 'openUrl', 'openBrowser',
-  'setWatch', 'watchNow', 'getWatch', 'notifyPerm', 'getShared', 'secSet', 'secGet', 'localStart', 'localStop', 'localStatus'].forEach(m => { P[m] = call('proxy:' + m); });
+['runStart', 'runStop', 'runState', 'runAck', 'speed', 'myIp', 'fetchText', 'clip', 'copy', 'shareText', 'saveText', 'openUrl', 'openBrowser',
+  'setWatch', 'watchNow', 'getWatch', 'notifyPerm', 'getShared', 'secSet', 'secGet', 'localStart', 'localStop', 'localStatus', 'localPool'].forEach(m => { P[m] = call('proxy:' + m); });
 P.addListener = listen('ev:');
 
 contextBridge.exposeInMainWorld('FOX_WIN', true);
