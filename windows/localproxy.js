@@ -6,14 +6,22 @@ const net = require('net');
 const core = require('./core');
 
 class LocalProxy {
-  constructor() { this.srv = null; this.socks = new Set(); this.reset({}); }
+  constructor() { this.srv = null; this.socks = new Set(); this.ctx = new core.Ctx(); this.reset({}); }
   reset(o) {
-    this.pool = (o.pool || []).map(core.px).map(p => { if (p.type === 'auto') p.type = 'http'; return p; });
+    this.setPool(o.pool || []);
     this.mode = o.mode || 'fail';           // fail: nur bei Ausfall, each: jede Verbindung, time: alle n Minuten
     this.every = Math.max(1, Number(o.every) || 10) * 60e3;
     this.timeout = Math.max(3000, Number(o.timeout) || 10000);
     this.idx = 0; this.since = Date.now(); this.badTill = new Map();
     this.count = 0; this.fails = 0; this.last = '';
+  }
+  /** Auch im laufenden Betrieb: neue Proxys kommen dazu, entfernte fallen heraus. */
+  setPool(list) {
+    const cur = this.pool && this.pool[this.idx];
+    const pool = list.map(core.px).map(p => { if (p.type === 'auto') p.type = 'http'; return p; });
+    const same = (a, b) => a && b && ['type', 'host', 'port', 'user', 'pass'].every(k => a[k] === b[k]);
+    this.pool = pool; this.badTill = new Map();
+    this.idx = Math.max(0, pool.findIndex(p => same(p, cur)));
   }
   start(o) {
     return this.stop().then(() => new Promise((res, rej) => {
@@ -26,7 +34,7 @@ class LocalProxy {
   }
   stop() {
     for (const s of this.socks) { try { s.destroy(); } catch (e) {} }
-    this.socks.clear();
+    this.socks.clear(); this.ctx.stop(); this.ctx = new core.Ctx();
     const srv = this.srv; this.srv = null;
     return srv ? new Promise(r => srv.close(() => r())) : Promise.resolve();
   }
@@ -37,6 +45,7 @@ class LocalProxy {
 
   order() { // Reihenfolge der Versuche fuer diese Verbindung
     const n = this.pool.length, now = Date.now();
+    if (!n) return [];
     if (this.mode === 'time' && now - this.since > this.every) { this.idx = (this.idx + 1) % n; this.since = now; }
     const start = this.idx;
     if (this.mode === 'each') this.idx = (this.idx + 1) % n;
@@ -48,15 +57,15 @@ class LocalProxy {
     let last;
     for (const i of this.order()) {
       const p = this.pool[i];
+      if (!p) continue; // Liste wurde gerade gewechselt
       let c = null;
       try {
-        const s = await core.connect(p.host, p.port, this.timeout);
+        const s = await core.connect(this.ctx, p.host, p.port, this.timeout);
+        this.ctx.del(s); this.track(s);
         c = new core.Conn(s, this.timeout);
-        core.open.delete(s);                // "Test stoppen" darf diese Verbindung nicht kappen
-        this.track(s);
         const forward = plain && p.type.startsWith('http');
         if (!forward) await core.tunnel(c, p, host, port);
-        c.detach();
+        c.free(); c.detach();
         if (c.buf.length) s.unshift(c.buf);
         if (this.mode !== 'each') { if (this.idx !== i) this.since = Date.now(); this.idx = i; }
         this.badTill.delete(i);

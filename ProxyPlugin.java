@@ -15,6 +15,8 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -25,10 +27,11 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
-import android.webkit.HttpAuthHandler;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
@@ -38,11 +41,16 @@ import android.widget.TextView;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.webkit.Profile;
+import androidx.webkit.ProfileStore;
 import androidx.webkit.ProxyConfig;
 import androidx.webkit.ProxyController;
+import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import androidx.work.Constraints;
+import androidx.work.Data;
 import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
@@ -62,9 +70,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -74,50 +83,71 @@ import java.util.concurrent.TimeUnit;
  * Hintergrund-Waechter, Teilen-Ziel und Kleinkram.
  */
 @CapacitorPlugin(name = "Proxy")
-public class ProxyPlugin extends Plugin {
+public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
 
-    private final ExecutorService pool = Executors.newFixedThreadPool(120);
+    private static ProxyPlugin inst;
     private String sharedText = null;
     private Dialog browser = null;
     private LocalRelay relay = null;
+    private int proxySeq = 0;
 
-    // ------------------------------------------------------------ Test
-
-    @PluginMethod
-    public void test(final PluginCall call) {
-        final int myGen = ProxyCore.gen;
-        final JSObject data = call.getData();
-        pool.execute(() -> {
-            JSObject out = new JSObject();
+    private static void bg(PluginCall call, ProxyCore.Job<JSONObject> job) {
+        ProxyCore.io.execute(() -> {
             try {
-                JSONObject r = ProxyCore.runTest(data, myGen);
-                out = JSObject.fromJSONObject(r);
+                JSONObject o = job.run(null, null);
+                call.resolve(o == null ? new JSObject() : JSObject.fromJSONObject(o));
             } catch (Throwable t) {
-                out.put("ok", false);
-                out.put("error", ProxyCore.fehler(t));
-            }
-            out.put("id", call.getString("id", ""));
-            call.resolve(out);
-        });
-    }
-
-    @PluginMethod
-    public void speed(final PluginCall call) {
-        final JSObject data = call.getData();
-        pool.execute(() -> {
-            try {
-                JSONObject r = ProxyCore.speed(ProxyCore.px(data), Math.max(15000, data.optInt("timeout", 15000)), data.optInt("bytes", 1000000));
-                call.resolve(JSObject.fromJSONObject(r));
-            } catch (Exception e) {
-                call.reject(ProxyCore.fehler(e));
+                call.reject(ProxyCore.fehler(t));
             }
         });
     }
 
+    // ------------------------------------------------------------ Testlauf (laeuft auch ohne sichtbare Oberflaeche weiter)
+
     @PluginMethod
-    public void stop(PluginCall call) {
-        ProxyCore.stopAll();
-        call.resolve();
+    public void runStart(PluginCall call) { bg(call, (c, h) -> ProxyRunner.I.start(call.getData())); }
+
+    @PluginMethod
+    public void runStop(PluginCall call) { bg(call, (c, h) -> { ProxyRunner.I.stop(); return null; }); }
+
+    @PluginMethod
+    public void runState(PluginCall call) { bg(call, (c, h) -> ProxyRunner.I.status(call.getInt("since", 0), call.getBoolean("keys", false))); }
+
+    @PluginMethod
+    public void runAck(PluginCall call) { bg(call, (c, h) -> { ProxyRunner.I.ack(call.getString("id", "")); return null; }); }
+
+    @Override
+    public void run(JSONObject ev) {
+        try { notifyListeners("run", JSObject.fromJSONObject(ev)); } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void handleOnStart() { super.handleOnStart(); inst = this; ProxyRunner.I.show(getContext(), this); }
+
+    @Override
+    protected void handleOnStop() { ProxyRunner.I.hide(this); super.handleOnStop(); }
+
+    @Override
+    protected void handleOnDestroy() {
+        ProxyRunner.I.hide(this);
+        if (inst == this) inst = null;
+        if (browser != null) try { browser.dismiss(); } catch (Exception ignored) {}
+        super.handleOnDestroy();
+    }
+
+    /** Der Waechter ist fertig: Ergebnis gleich anzeigen, wenn die App offen ist. */
+    static void watchDone(boolean offline) {
+        ProxyPlugin p = inst;
+        if (p == null) return;
+        JSObject o = new JSObject();
+        o.put("offline", offline);
+        try { p.notifyListeners("watchDone", o); } catch (Exception ignored) {}
+    }
+
+    @PluginMethod
+    public void speed(PluginCall call) {
+        JSObject d = call.getData();
+        bg(call, (c, h) -> ProxyCore.speed(new ProxyCore.Ctx(null), ProxyCore.px(d), d.optInt("bytes", 1000000), d.optBoolean("plain", false)));
     }
 
     // ------------------------------------------------------------ Browser ueber Proxy
@@ -137,8 +167,9 @@ public class ProxyPlugin extends Plugin {
         String scheme = p.type.startsWith("socks5") ? "socks5://" : p.type.startsWith("socks4") ? "socks4://" : "http://";
         String direct = scheme + (p.host.contains(":") ? "[" + p.host + "]" : p.host) + ":" + p.port;
         if (relay != null) { relay.stop(); relay = null; }
-        if (!p.user.isEmpty() && p.type.startsWith("socks")) {
-            // WebView kann SOCKS nicht mit Anmeldung: ueber die eigene Zwischenstation
+        if (!p.user.isEmpty()) {
+            // Mit Anmeldung geht es ueber die eigene Zwischenstation: SOCKS kann WebView gar nicht, und das
+            // Proxy-Passwort soll nie bei einer Webseite landen, die selbst nach einem Passwort fragt
             try {
                 relay = new LocalRelay(p);
                 direct = "http://127.0.0.1:" + relay.port();
@@ -150,6 +181,7 @@ public class ProxyPlugin extends Plugin {
         final String rule = direct;
         getActivity().runOnUiThread(() -> {
             try {
+                proxySeq++;
                 ProxyConfig cfg;
                 try {
                     cfg = new ProxyConfig.Builder().addProxyRule(rule).build();
@@ -164,7 +196,74 @@ public class ProxyPlugin extends Plugin {
         });
     }
 
+    /** Aeltere WebView ohne eigene Profile: beim ersten Besuch in dieser Sitzung alten Speicher der Seite leeren. */
+    private static final String FRESH = "(function(){try{if(sessionStorage.getItem('__fox'))return;sessionStorage.setItem('__fox','1');localStorage.clear();}catch(e){}})();";
+
+    private String noRtc() throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        try (InputStream is = getContext().getResources().openRawResource(R.raw.no_rtc)) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) > 0) b.write(buf, 0, n);
+        }
+        return new String(b.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /** Reste frueherer Sitzungen im Proxy-Browser loeschen: Cookies und Speicher der Seiten, nie die eigenen Einstellungen. */
+    private void wipeOld() {
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                ProfileStore ps = ProfileStore.getInstance();
+                for (String n : new ArrayList<>(ps.getAllProfileNames())) if (n.startsWith("fox-")) try { ps.deleteProfile(n); } catch (Exception ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        SharedPreferences sp = getContext().getSharedPreferences(ProxyWorker.PREFS, Context.MODE_PRIVATE);
+        if (sp.getBoolean("wiped", false)) return;
+        wipeShared(); // aus Version 7 oder aelter, dort blieb alles liegen
+        sp.edit().putBoolean("wiped", true).apply();
+    }
+
+    private void wipeShared() {
+        try {
+            CookieManager.getInstance().removeAllCookies(null);
+            CookieManager.getInstance().flush();
+            final WebStorage ws = WebStorage.getInstance();
+            ws.getOrigins(m -> {
+                if (m != null) for (Object o : m.keySet()) if (!String.valueOf(o).matches("^(https?|capacitor)://localhost(:\\d+)?/?$")) ws.deleteOrigin(String.valueOf(o));
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    /** Aeltere WebView ohne eigene Profile: den Speicher jeder besuchten Seite leeren (ohne sie zu laden), dann schliessen. */
+    private void cleanUp(final WebView wv, final List<String> seen) {
+        final Handler h = new Handler(Looper.getMainLooper());
+        final boolean[] done = {false};
+        final Runnable end = () -> {
+            if (done[0]) return;
+            done[0] = true;
+            try { wv.destroy(); } catch (Throwable ignored) {}
+        };
+        final Runnable next = () -> {
+            if (done[0]) return;
+            if (seen.isEmpty()) end.run();
+            else wv.loadDataWithBaseURL(seen.remove(0) + "/", "<script>try{localStorage.clear()}catch(e){}</script>", "text/html", "utf-8", null);
+        };
+        wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String u) { h.postDelayed(next, 30); }
+
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail g) { end.run(); return true; }
+        });
+        h.postDelayed(end, 8000);
+        next.run();
+    }
+
     private void showBrowser(final ProxyCore.Px p, String start) {
+        final LocalRelay station = relay;
+        relay = null;
+        final String guard;
+        try { guard = noRtc(); } catch (IOException e) { return; }
         if (browser != null) { try { browser.dismiss(); } catch (Exception ignored) {} }
         final Context c = getActivity();
         final int brand = Color.parseColor("#F57C1F");
@@ -212,6 +311,19 @@ public class ProxyPlugin extends Plugin {
         prog.setVisibility(View.GONE);
 
         final WebView wv = new WebView(c);
+        // Jede Sitzung bekommt ein eigenes Profil: Cookies und Speicher der Seiten sind danach weg
+        final boolean own = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
+        if (own) {
+            String name = "fox-" + System.currentTimeMillis();
+            ProfileStore.getInstance().getOrCreateProfile(name);
+            WebViewCompat.setProfile(wv, name);
+        } else {
+            wipeShared();
+        }
+        final boolean early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+        final List<String> seen = new ArrayList<>(); // besuchte Seiten
+        final String js = (own ? "" : FRESH) + guard;
+        if (early) WebViewCompat.addDocumentStartJavaScript(wv, js, Collections.singleton("*"));
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -219,7 +331,6 @@ public class ProxyPlugin extends Plugin {
         s.setUseWideViewPort(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
-        final int[] authTries = {0};
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
@@ -229,13 +340,17 @@ public class ProxyPlugin extends Plugin {
 
             @Override
             public void onPageStarted(WebView view, String u, android.graphics.Bitmap f) {
+                if (!early) view.evaluateJavascript(js, null);
+                Uri at = Uri.parse(u);
+                String from = at.getScheme() + "://" + at.getAuthority();
+                if (from.startsWith("http") && !"localhost".equals(at.getHost()) && !seen.contains(from) && seen.size() < 60) seen.add(from);
                 if (!url.hasFocus()) url.setText(u);
             }
 
             @Override
-            public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler h, String host, String realm) {
-                if (!p.user.isEmpty() && authTries[0]++ < 3) h.proceed(p.user, p.pass);
-                else h.cancel();
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail g) {
+                d.dismiss(); // sonst stuerzt die ganze App ab
+                return true;
             }
         });
         wv.setWebChromeClient(new WebChromeClient() {
@@ -267,15 +382,41 @@ public class ProxyPlugin extends Plugin {
             return false;
         });
         d.setOnDismissListener(di -> {
-            try { wv.stopLoading(); wv.destroy(); } catch (Exception ignored) {}
-            try { ProxyController.getInstance().clearProxyOverride(Runnable::run, () -> {}); } catch (Exception ignored) {}
-            if (relay != null) { relay.stop(); relay = null; }
-            browser = null;
-            notifyListeners("browserClosed", new JSObject());
+            try {
+                wv.stopLoading();
+                if (own) {
+                    Profile pr = WebViewCompat.getProfile(wv);
+                    pr.getCookieManager().removeAllCookies(null);
+                    pr.getWebStorage().deleteAllData();
+                } else {
+                    wv.clearCache(true);
+                    wipeShared();
+                }
+            } catch (Throwable ignored) {}
+            try {
+                ((ViewGroup) wv.getParent()).removeView(wv);
+                if (own) wv.destroy(); else cleanUp(wv, seen);
+            } catch (Throwable ignored) {}
+            if (station != null) station.stop();
+            // Den Proxy erst kurz danach abschalten: was die Seite beim Schliessen noch schickt, ginge sonst mit der echten IP raus
+            final int seq = proxySeq;
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (seq == proxySeq) try { ProxyController.getInstance().clearProxyOverride(Runnable::run, () -> {}); } catch (Exception ignored) {}
+            }, 3000);
+            if (browser == di) browser = null;
         });
 
         root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(via, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!early) {
+            TextView warn = new TextView(c);
+            warn.setText("Dein Android-WebView ist alt: Seiten könnten deine echte IP sehen (WebRTC). Bitte „Android System WebView“ im Play Store aktualisieren.");
+            warn.setTextSize(13);
+            warn.setTextColor(Color.WHITE);
+            warn.setBackgroundColor(Color.parseColor("#D0342C"));
+            warn.setPadding(dp(12), dp(6), dp(12), dp(6));
+            root.addView(warn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         root.addView(prog, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
         root.addView(wv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         d.setContentView(root);
@@ -310,6 +451,7 @@ public class ProxyPlugin extends Plugin {
             cfg.put("notify", call.getBoolean("notify", true));
             com.getcapacitor.JSArray exp = call.getArray("exp", new com.getcapacitor.JSArray());
             cfg.put("exp", exp);
+            cfg.put("abos", call.getArray("abos", new com.getcapacitor.JSArray()));
             SharedPreferences.Editor ed = c.getSharedPreferences(ProxyWorker.PREFS, Context.MODE_PRIVATE).edit();
             try {
                 SecretBox.put(c, "watch", cfg.toString());
@@ -379,7 +521,8 @@ public class ProxyPlugin extends Plugin {
     @PluginMethod
     public void watchNow(PluginCall call) {
         try {
-            WorkManager.getInstance(getContext()).enqueue(new OneTimeWorkRequest.Builder(ProxyWorker.class).build());
+            WorkManager.getInstance(getContext()).enqueueUniqueWork("fox_now", ExistingWorkPolicy.KEEP,
+                    new OneTimeWorkRequest.Builder(ProxyWorker.class).setInputData(new Data.Builder().putBoolean("hand", true).build()).build());
             call.resolve();
         } catch (Exception e) {
             call.reject(String.valueOf(e.getMessage()));
@@ -416,7 +559,10 @@ public class ProxyPlugin extends Plugin {
 
     @Override
     public void load() {
+        inst = this;
+        ProxyRunner.I.show(getContext(), this);
         try { sharedText = readShared(getActivity().getIntent()); } catch (Exception ignored) {}
+        getActivity().runOnUiThread(this::wipeOld);
     }
 
     @Override
@@ -470,49 +616,18 @@ public class ProxyPlugin extends Plugin {
     // ------------------------------------------------------------ Direkt (ohne Proxy)
 
     @PluginMethod
-    public void myIp(final PluginCall call) {
-        pool.execute(() -> {
-            try {
-                String t = get("https://api.ipify.org/?format=json", 10000, 4096);
-                JSObject o = new JSObject();
-                o.put("ip", new JSONObject(t).optString("ip", ""));
-                call.resolve(o);
-            } catch (Exception e) {
-                call.reject(ProxyCore.fehler(e));
-            }
+    public void myIp(PluginCall call) {
+        bg(call, (c, h) -> {
+            ProxyCore.Ctx ctx = new ProxyCore.Ctx(null);
+            ProxyCore.Env e = ProxyCore.Env.load(ctx);
+            ctx.stop();
+            return new JSONObject().put("ip", e.ip).put("online", e.online);
         });
     }
 
     @PluginMethod
-    public void fetchText(final PluginCall call) {
-        final String url = call.getString("url", "");
-        pool.execute(() -> {
-            try {
-                JSObject o = new JSObject();
-                o.put("text", get(url, 20000, 8 * 1024 * 1024));
-                call.resolve(o);
-            } catch (Exception e) {
-                call.reject(ProxyCore.fehler(e));
-            }
-        });
-    }
-
-    private static String get(String url, int to, int max) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(to);
-        c.setReadTimeout(to);
-        c.setRequestProperty("User-Agent", ProxyCore.UA);
-        c.setInstanceFollowRedirects(true);
-        int code = c.getResponseCode();
-        if (code != 200) throw new ProxyCore.PxErr("Seite antwortet mit " + code);
-        InputStream is = c.getInputStream();
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
-        byte[] buf = new byte[16384];
-        int n;
-        while (b.size() < max && (n = is.read(buf)) > 0) b.write(buf, 0, n);
-        is.close();
-        c.disconnect();
-        return new String(b.toByteArray(), StandardCharsets.UTF_8);
+    public void fetchText(PluginCall call) {
+        bg(call, (c, h) -> new JSONObject().put("text", ProxyCore.fetch(call.getString("url", ""), 20000, 8 * 1024 * 1024)));
     }
 
     // ------------------------------------------------------------ Kleinkram

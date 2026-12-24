@@ -23,7 +23,7 @@ const pkg = (fs.readFileSync(generated, 'utf8').match(/^\s*package\s+([\w.]+)\s*
 if (!pkg) fail('Paketname nicht lesbar');
 console.log('Android-Paket: ' + pkg);
 
-for (const f of ['MainActivity.java', 'ProxyPlugin.java', 'ProxyCore.java', 'ProxyWorker.java', 'ExpiryWorker.java', 'LocalRelay.java', 'SecretBox.java', 'UpdatePlugin.java']) {
+for (const f of ['MainActivity.java', 'ProxyPlugin.java', 'ProxyCore.java', 'ProxyRunner.java', 'TestService.java', 'ProxyWorker.java', 'ExpiryWorker.java', 'LocalRelay.java', 'SecretBox.java', 'UpdatePlugin.java']) {
   const src = fs.readFileSync(f, 'utf8').replace(/^\s*package\s+[\w.]+\s*;/m, 'package ' + pkg + ';');
   fs.writeFileSync(path.join(dir, f), src);
   console.log('kopiert: ' + f);
@@ -36,9 +36,14 @@ const perms = [
   '<uses-permission android:name="android.permission.INTERNET" />',
   '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />',
   '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />',
-  '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
+  '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+  // Test laeuft bei ausgeschaltetem Bildschirm weiter
+  '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+  '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />',
+  '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+  '<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />'
 ];
-const missing = perms.filter(p => !xml.includes(p.match(/android:name="([^"]+)"/)[1]));
+const missing = perms.filter(p => !xml.includes(p.match(/android:name="[^"]+"/)[0]));
 if (missing.length) xml = xml.replace('</manifest>', missing.map(p => '    ' + p + '\n').join('') + '</manifest>');
 if (!xml.includes('foxupdate')) {
   xml = xml.replace('</application>',
@@ -46,6 +51,10 @@ if (!xml.includes('foxupdate')) {
     '        <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/fox_paths" />\n' +
     '    </provider>\n    </application>');
   console.log('Dateifreigabe eingetragen');
+}
+if (!xml.includes('.TestService"')) {
+  xml = xml.replace('</application>', '    <service android:name="' + pkg + '.TestService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>');
+  console.log('Test-Dienst eingetragen');
 }
 // Teilen-Ziel: Text oder .txt-Datei "an Fox Proxy teilen"
 if (!xml.includes('android.intent.action.SEND')) {
@@ -73,6 +82,14 @@ const res = path.join('android', 'app', 'src', 'main', 'res');
 fs.mkdirSync(path.join(res, 'xml'), { recursive: true });
 fs.writeFileSync(path.join(res, 'xml', 'fox_paths.xml'),
   '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n    <cache-path name="update" path="." />\n    <external-path name="ext" path="." />\n</paths>\n');
+
+fs.mkdirSync(path.join(res, 'raw'), { recursive: true });
+fs.copyFileSync('no-rtc.js', path.join(res, 'raw', 'no_rtc.js'));
+// Einfarbiger Fuchs fuer die Statusleiste
+fs.mkdirSync(path.join(res, 'drawable'), { recursive: true });
+fs.writeFileSync(path.join(res, 'drawable', 'ic_fox.xml'),
+  '<?xml version="1.0" encoding="utf-8"?>\n<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="100" android:viewportHeight="100">\n' +
+  '    <path android:fillColor="#FFFFFFFF" android:pathData="M12,10L38,30L62,30L88,10L93,50L50,93L7,50Z M30,47L31,54L42,52Z M70,47L58,52L69,54Z" />\n</vector>\n');
 
 // ---- Fester Signierschluessel (sonst lehnt Android jedes Update ab) ----
 const gradle = path.join('android', 'app', 'build.gradle');

@@ -45,10 +45,11 @@ jobs:
       - name: Änderungen sammeln
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'build-*' HEAD 2>/dev/null || true)
-          if [ -n "$prev" ]; then range="$prev..HEAD"; else range="-5"; fi
-          git log $range --no-merges --format='%s' \
-            | grep -v -i -E '^(add files via upload|update [a-z0-9._-]+|create [a-z0-9._-]+)$' \
-            | sed 's/^/- /' > notes.md || true
+          if [ -n "$prev" ]; then range="$prev..HEAD"; else range="-5 HEAD"; fi
+          # Je Commit: die Punkte mit "- " aus dem Text, sonst die Überschrift
+          for c in $(git rev-list --no-merges $range); do
+            git log -1 --format=%b "$c" | grep '^- ' || git log -1 --format='- %s' "$c"
+          done | grep -v -i -E '^- (add files via upload|update [a-z0-9._-]+|create [a-z0-9._-]+)$' > notes.md || true
           [ -s notes.md ] || echo "- Kleine Verbesserungen und Fehlerbehebungen" > notes.md
           cat notes.md
       - name: APK umbenennen

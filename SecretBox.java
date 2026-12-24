@@ -105,6 +105,10 @@ public class SecretBox {
         return new String(crypt(false, key(c), b.toByteArray()), StandardCharsets.UTF_8);
     }
 
+    static synchronized void delete(Context c, String key) {
+        file(c, key).delete();
+    }
+
     /** Unlesbare Datei beiseitelegen statt ueberschreiben. */
     static void setAside(Context c, String key) {
         File f = file(c, key);

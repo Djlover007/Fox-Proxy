@@ -1,20 +1,32 @@
 'use strict';
 // Fox Proxy fuer Windows: gleiche Oberflaeche wie auf Android, Technik in Node.
-const { app, BrowserWindow, ipcMain, clipboard, dialog, shell, session, Notification, Tray, Menu, nativeImage, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, dialog, shell, session, Notification, Tray, Menu, nativeImage, safeStorage, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const core = require('./core');
 const LocalProxy = require('./localproxy');
+const Runner = require('./runner');
+const watcher = require('./watcher');
 const sysproxy = require('./sysproxy');
 const SMOKE = process.env.FOX_SMOKE || '';
+const SYSF = () => path.join(app.getPath('userData'), 'sysproxy.json');
+
+// Windows startet uns nach Stromausfall oder Absturz einmal nur zum Aufraeumen
+if (process.argv.includes('--restore-proxy')) {
+  try { sysproxy.restoreStale(SYSF()); } catch (e) {}
+  setTimeout(() => app.exit(0), 3000);
+  return;
+}
+// Der Proxy-Browser darf die echte IP nicht ueber WebRTC (UDP am Proxy vorbei) verraten
+app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp');
 
 app.setAppUserModelId('de.foxproxy.app');
 const BUILD = Number(String(app.getVersion()).split('.')[1]) || 0;
 const ICON = path.join(__dirname, 'icon.png');
-let win = null, tray = null, quitting = false, sharedText = '', bwCount = 0;
-const proxyAuth = new Map(); // "host:port" -> {user, pass} fuer den Proxy-Browser
+let win = null, tray = null, quitting = false, hidden = false, sharedText = '', bwCount = 0;
+const proxyAuth = new Map(); // Sitzung -> {user, pass, host} fuer den Proxy-Browser
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
@@ -45,14 +57,15 @@ function createWindow() {
   win.removeMenu();
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
+  win.on('show', () => { hidden = false; updateTray(); });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } else e.preventDefault(); });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.on('close', e => {
-    if (!quitting && bgOn()) {
-      e.preventDefault(); win.hide();
-      if (!watch.cfg.hintShown) {
-        watch.cfg.hintShown = true; saveWatch();
-        notify('Fox Proxy läuft weiter', (lp.srv ? 'Deine PC-Adresse bleibt aktiv.' : 'Der Wächter prüft deine gemerkten Proxys im Hintergrund.') + ' Rechtsklick auf den Fuchs unten rechts zum Beenden.');
+    if (!quitting && (bgOn() || testing())) {
+      e.preventDefault(); win.hide(); hidden = true; updateTray();
+      if (!watch.cfg.hintShown || testing()) {
+        if (!testing()) { watch.cfg.hintShown = true; saveWatch(); }
+        notify(testing() ? 'Der Test läuft weiter' : 'Fox Proxy läuft weiter', (testing() ? 'Du bekommst eine Mitteilung, wenn er fertig ist.' : lp.srv ? 'Deine PC-Adresse bleibt aktiv.' : 'Der Wächter prüft deine gemerkten Proxys im Hintergrund.') + ' Rechtsklick auf den Fuchs unten rechts zum Beenden.');
       }
     }
   });
@@ -76,9 +89,11 @@ function notify(title, body) {
   } catch (e) {}
 }
 async function getText(url, ms, max) {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms), h = { 'User-Agent': core.C.UA };
   try {
-    const r = await fetch(url, { signal: ctl.signal, headers: { 'User-Agent': core.C.UA }, redirect: 'follow' });
+    const u = new URL(url);
+    if (u.username) { h.Authorization = 'Basic ' + Buffer.from(decodeURIComponent(u.username) + ':' + decodeURIComponent(u.password)).toString('base64'); u.username = u.password = ''; }
+    const r = await fetch(u, { signal: ctl.signal, headers: h, redirect: 'follow' });
     if (!r.ok) throw new Error('Seite antwortet mit ' + r.status);
     const t2 = await r.text();
     return t2.slice(0, max);
@@ -90,10 +105,28 @@ async function getText(url, ms, max) {
 }
 
 // ---------- Proxy-Plugin ----------
-ipcMain.handle('proxy:test', ok(a => core.runTest(a, core.C.gen)));
-ipcMain.handle('proxy:speed', ok(a => core.speed(core.px(a), Math.max(15000, Number(a.timeout) || 15000), Number(a.bytes) || 1000000)));
-ipcMain.handle('proxy:stop', ok(() => { core.stopAll(); return {}; }));
-ipcMain.handle('proxy:myIp', ok(async () => ({ ip: JSON.parse(await getText('https://api.ipify.org/?format=json', 10000, 4096)).ip || '' })));
+const runner = new Runner(d => send('ev:run', d), runInfo);
+const testing = () => !!(runner.cur && runner.active(runner.cur));
+let saver = null, doneId = '';
+/** Taskleiste, PC wachhalten und Mitteilung, wenn der Test im Hintergrund fertig wird */
+function runInfo(c) {
+  const on = runner.active(c), n = c.items.length;
+  if (on && saver === null) saver = powerSaveBlocker.start('prevent-app-suspension');
+  if (!on && saver !== null) { powerSaveBlocker.stop(saver); saver = null; }
+  if (win && !win.isDestroyed()) win.setProgressBar(on ? Math.max(0.02, c.goal ? Math.max(c.hits / c.goal.n, c.done / n) : c.done / n) : -1, { mode: c.paused ? 'paused' : 'normal' });
+  if (on || doneId === c.id) return;
+  doneId = c.id;
+  if (c.state !== 'stop' && n > 5 && !(win && !win.isDestroyed() && win.isVisible() && win.isFocused())) {
+    notify(c.state === 'offline' ? 'Test abgebrochen: kein Internet' : c.goal ? (c.hits ? c.hits + ' gute Proxys gefunden' : 'Keine guten Proxys gefunden') : 'Test fertig',
+      (c.ok === 1 ? '1 Proxy geht' : c.ok + ' Proxys gehen') + ', ' + c.done + ' von ' + n + ' getestet.');
+  }
+}
+ipcMain.handle('proxy:runStart', ok(a => runner.start(a)));
+ipcMain.handle('proxy:runStop', ok(() => { runner.stop(); return {}; }));
+ipcMain.handle('proxy:runState', ok(a => runner.status(a.since)));
+ipcMain.handle('proxy:runAck', ok(a => { if (runner.cur && !testing() && runner.cur.id === a.id) runner.cur = null; return {}; }));
+ipcMain.handle('proxy:speed', ok(a => core.speed(new core.Ctx(), core.px(a), Number(a.bytes) || 1000000, !!a.plain)));
+ipcMain.handle('proxy:myIp', ok(async () => { const c = new core.Ctx(), e = await core.environment(c); c.stop(); return { ip: e.ip, online: e.online }; }));
 ipcMain.handle('proxy:fetchText', ok(async a => ({ text: await getText(String(a.url || ''), 20000, 8 * 1048576) })));
 ipcMain.handle('proxy:clip', ok(async () => ({ text: String((await clipboard.readText()) || '') })));
 ipcMain.handle('proxy:copy', ok(async a => { await clipboard.writeText(String(a.text || '')); return {}; }));
@@ -125,7 +158,7 @@ ipcMain.handle('proxy:openBrowser', ok(async a => {
   const part = 'proxy-' + (++bwCount);
   const ses = session.fromPartition(part);
   await ses.setProxy({ proxyRules: rule, proxyBypassRules: '<local>' });
-  if (p.user) proxyAuth.set(p.host + ':' + p.port, { user: p.user, pass: p.pass, tries: 0 });
+  if (p.user) proxyAuth.set(ses, { user: p.user, pass: p.pass, at: p.host + ':' + p.port, tries: 0, t: 0 });
   const bw = new BrowserWindow({
     width: 1200, height: 820, title: 'Fox Proxy – Browser', icon: ICON, autoHideMenuBar: true, backgroundColor: '#ffffff',
     webPreferences: { webviewTag: true, contextIsolation: true, nodeIntegration: false }
@@ -136,10 +169,11 @@ ipcMain.handle('proxy:openBrowser', ok(async a => {
     via: scheme.toUpperCase() + ' ' + p.host + ':' + p.port + (p.user ? ' · mit Anmeldung' : '')
   });
   bw.loadFile(path.join(__dirname, 'browser.html'), { search: q.toString() });
-  bw.on('closed', () => { if (relay) relay.stop(); proxyAuth.delete(p.host + ':' + p.port); ses.clearStorageData().catch(() => {}); });
+  bw.on('closed', () => { if (relay) relay.stop(); proxyAuth.delete(ses); ses.clearStorageData().catch(() => {}); });
   return {};
 }));
 app.on('web-contents-created', (e, wc) => {
+  if (wc.getType() === 'webview') wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   wc.setWindowOpenHandler(({ url }) => {
     if (wc.getType() === 'webview') { wc.loadURL(url); return { action: 'deny' }; }
     return { action: 'allow' };
@@ -147,8 +181,11 @@ app.on('web-contents-created', (e, wc) => {
 });
 app.on('login', (e, wc, details, authInfo, cb) => {
   if (!authInfo.isProxy) return;
-  const c = proxyAuth.get(authInfo.host + ':' + authInfo.port);
-  if (c && c.tries++ < 3) { e.preventDefault(); cb(c.user, c.pass); }
+  const at = authInfo.host + ':' + authInfo.port, c = (wc && proxyAuth.get(wc.session)) || [...proxyAuth.values()].find(x => x.at === at);
+  if (!c) return;
+  if (Date.now() - c.t > 15000) c.tries = 0;
+  c.t = Date.now();
+  if (c.tries++ < 5) { e.preventDefault(); cb(c.user, c.pass); }
 });
 
 // ---------- Waechter (solange Fox Proxy laeuft, auch im Infobereich) ----------
@@ -174,7 +211,6 @@ ipcMain.handle('proxy:secGet', ok(a => {
 
 // ---------- PC-Adresse und Windows-Proxy ----------
 const lp = new LocalProxy();
-const SYSF = () => path.join(app.getPath('userData'), 'sysproxy.json');
 let sysOn = false;
 function bgOn() { return watch.cfg.on || !!lp.srv; }
 function sysOff() {
@@ -186,13 +222,17 @@ ipcMain.handle('proxy:localStart', ok(async a => {
   await lp.start(a);
   if (a.system) {
     if (process.platform !== 'win32') { await lp.stop(); throw new Error('Das geht nur unter Windows'); }
-    try { sysproxy.set(lp.status().port, SYSF()); sysOn = true; }
-    catch (e) { sysOff(); await lp.stop(); updateTray(); throw new Error('Windows-Proxy ließ sich nicht setzen'); }
+    try {
+      sysproxy.set(lp.status().port, SYSF(), app.isPackaged ? process.execPath : ''); sysOn = true;
+      // Aufpasser: raeumt auf, falls Fox Proxy abstuerzt oder hart beendet wird
+      spawn(process.execPath, [path.join(__dirname, 'watchdog.js'), 'start', String(process.pid), SYSF()], { detached: true, stdio: 'ignore', windowsHide: true, env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }) }).unref();
+    } catch (e) { sysOff(); await lp.stop(); updateTray(); throw new Error('Windows-Proxy ließ sich nicht setzen'); }
   }
   updateTray();
   return Object.assign(lp.status(), { system: sysOn });
 }));
 ipcMain.handle('proxy:localStop', ok(async () => { sysOff(); await lp.stop(); updateTray(); return {}; }));
+ipcMain.handle('proxy:localPool', ok(a => { if (lp.srv && Array.isArray(a.pool)) lp.setPool(a.pool); return {}; }));
 ipcMain.handle('proxy:localStatus', ok(() => Object.assign(lp.status(), { system: sysOn })));
 
 // ---------- Ablauf-Erinnerung ----------
@@ -210,40 +250,30 @@ function checkExpiry() {
   if (ch) saveWatch();
 }
 
-async function runWatch() {
+async function runWatch(byHand) {
   const list = watch.cfg.list || [];
   if (watch.running || !list.length) return;
   watch.running = true;
+  const ctx = new core.Ctx();
   try {
-    const now = Date.now(), down = [], up = [];
-    let i = 0;
-    const out = new Array(list.length);
-    async function worker() {
-      while (i < list.length) {
-        const k = i++, px = list[k];
-        try { out[k] = await core.runTest(Object.assign({}, px, { timeout: watch.cfg.timeout, anon: false, https: false }), core.C.gen); }
-        catch (e) { out[k] = { ok: false, error: core.fehler(e) }; }
-      }
+    const r = await watcher.check(ctx, list, { timeout: watch.cfg.timeout, prev: watch.res, abos: watch.cfg.abos, getText: u => getText(u, 20000, 8 * 1048576) });
+    for (const k of Object.keys(r.res)) {
+      const x = r.res[k], old = watch.res[k];
+      x.hist = ((old && old.hist) || []).concat([{ t: x.t, ok: !!x.ok, ms: x.ms || 0 }]).slice(-30);
+      watch.res[k] = x;
     }
-    await Promise.all(Array.from({ length: Math.min(10, list.length) }, worker));
-    list.forEach((px, k) => {
-      const r = out[k] || { ok: false, error: 'Fehler' }, prev = watch.res[px.key];
-      const wasOk = prev ? prev.ok !== false : px.lastOk !== false;
-      const name = px.host + ':' + px.port;
-      if (wasOk && !r.ok) down.push(name);
-      if (!wasOk && r.ok) up.push(name);
-      r.t = now;
-      r.hist = ((prev && prev.hist) || []).concat([{ t: now, ok: !!r.ok, ms: r.ms || 0 }]).slice(-30);
-      watch.res[px.key] = r;
-    });
-    watch.last = now; saveWatch();
-    send('ev:watchDone', {});
-    if (watch.cfg.notify && (down.length || up.length)) {
+    const keys = new Set(list.map(x => x.key));
+    for (const k of Object.keys(watch.res)) if (!keys.has(k)) delete watch.res[k];
+    if (!r.offline) watch.last = Date.now(); // ohne Internet: beim naechsten Takt nochmal
+    saveWatch();
+    send('ev:watchDone', { offline: !!r.offline });
+    if (byHand === 'tray') notify(r.offline ? 'Kein Internet' : 'Gemerkte geprüft', r.offline ? 'Die Prüfung läuft später nochmal.' : Object.values(r.res).filter(x => x.ok).length + ' von ' + list.length + ' gehen.');
+    if (watch.cfg.notify && (r.down.length || r.up.length)) {
       const j = l => l.slice(0, 4).join(', ') + (l.length > 4 ? ' und ' + (l.length - 4) + ' weitere' : '');
-      if (down.length) notify(down.length === 1 ? 'Ein gemerkter Proxy geht nicht mehr' : down.length + ' gemerkte Proxys gehen nicht mehr', j(down) + (up.length ? ' · Wieder da: ' + j(up) : ''));
-      else notify(up.length === 1 ? 'Ein Proxy geht wieder' : up.length + ' Proxys gehen wieder', j(up));
+      if (r.down.length) notify(r.down.length === 1 ? 'Ein gemerkter Proxy geht nicht mehr' : r.down.length + ' gemerkte Proxys gehen nicht mehr', j(r.down) + (r.up.length ? ' · Wieder da: ' + j(r.up) : ''));
+      else notify(r.up.length === 1 ? 'Ein Proxy geht wieder' : r.up.length + ' Proxys gehen wieder', j(r.up));
     }
-  } finally { watch.running = false; }
+  } finally { ctx.stop(); watch.running = false; }
 }
 setInterval(() => {
   checkExpiry();
@@ -251,22 +281,23 @@ setInterval(() => {
 }, 5 * 60e3);
 
 function updateTray() {
-  if (bgOn() && !tray) {
+  const need = bgOn() || hidden; // versteckt ohne Fuchs-Symbol waere Fox Proxy nicht mehr zu finden
+  if (need && !tray) {
     tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
     tray.setToolTip('Fox Proxy läuft im Hintergrund');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Fox Proxy öffnen', click: showWin },
-      { label: 'Gemerkte jetzt prüfen', click: () => runWatch() },
+      { label: 'Gemerkte jetzt prüfen', click: () => runWatch('tray') },
       { type: 'separator' },
       { label: 'Beenden', click: () => { quitting = true; app.quit(); } }
     ]));
     tray.on('click', showWin);
-  } else if (!bgOn() && tray) { tray.destroy(); tray = null; }
+  } else if (!need && tray) { tray.destroy(); tray = null; }
 }
 
 ipcMain.handle('proxy:setWatch', ok(a => {
   const wasOn = watch.cfg.on;
-  watch.cfg = Object.assign(watch.cfg, { on: !!a.on, hours: Math.max(1, Number(a.hours) || 3), list: a.list || [], timeout: Number(a.timeout) || 10000, notify: a.notify !== false, exp: a.exp || [] });
+  watch.cfg = Object.assign(watch.cfg, { on: !!a.on, hours: Math.max(1, Number(a.hours) || 3), list: a.list || [], timeout: Number(a.timeout) || 10000, notify: a.notify !== false, exp: a.exp || [], abos: a.abos || [] });
   if (a.restart && a.on && !wasOn) watch.last = Date.now();
   saveWatch(); updateTray(); checkExpiry();
   try { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: watch.cfg.on, args: ['--hidden'] }); } catch (e) {}
@@ -312,7 +343,7 @@ app.whenReady().then(() => {
   createWindow();
   updateTray();
 });
-app.on('before-quit', () => { quitting = true; sysOff(); });
+app.on('before-quit', () => { quitting = true; runner.stop(); sysOff(); });
 if (SMOKE) require('./smoke')({ app, get win() { return win; }, out: SMOKE });
 app.on('window-all-closed', () => { if (!bgOn()) app.quit(); });
 app.on('activate', showWin);

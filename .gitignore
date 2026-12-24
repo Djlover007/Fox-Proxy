@@ -1,7 +1,7 @@
 node_modules/
-android/
-www/
-icons/
+/android/
+/www/
+/icons/
 icon-preview.png
 notes.md
 

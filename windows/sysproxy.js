@@ -2,7 +2,9 @@
 // Windows-Proxy (Internetoptionen) setzen und den alten Zustand sicher zuruecksetzen.
 const { execFileSync, execFile } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
+const ONCE = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce';
 const NAMES = ['ProxyEnable', 'ProxyServer', 'ProxyOverride', 'AutoConfigURL'];
 const BYPASS = 'localhost;127.*;10.*;192.168.*;' + Array.from({ length: 16 }, (_, i) => '172.' + (16 + i) + '.*').join(';') + ';<local>';
 
@@ -24,10 +26,16 @@ function refresh() { // laufenden Programmen Bescheid sagen
   execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { windowsHide: true }, () => {});
 }
 function read() { const o = {}; for (const n of NAMES) o[n] = get(n); return o; }
-function set(port, file) {
-  if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ old: read() }));
-  const j = JSON.parse(fs.readFileSync(file, 'utf8')); j.server = '127.0.0.1:' + port;
+function load(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return null; } }
+function alive(pid) { try { process.kill(Number(pid), 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+/** Gehoert der gesetzte Windows-Proxy noch zu diesem Prozess? */
+function mine(file, pid) { const j = load(file); return !!j && String(j.pid) === String(pid); }
+/** exe: Programm, das Windows nach einem Stromausfall beim naechsten Anmelden einmal zum Aufraeumen startet */
+function set(port, file, exe) {
+  const j = load(file) || { old: read() };
+  Object.assign(j, { server: '127.0.0.1:' + port, pid: process.pid, t: Date.now() });
   fs.writeFileSync(file, JSON.stringify(j));
+  if (exe) reg(['add', ONCE, '/v', 'FoxProxyRestore', '/t', 'REG_SZ', '/d', '"' + exe + '" --restore-proxy', '/f']);
   put('ProxyServer', { type: 'REG_SZ', data: j.server });
   put('ProxyOverride', { type: 'REG_SZ', data: BYPASS });
   put('AutoConfigURL', null);
@@ -45,6 +53,13 @@ function restore(file) {
     refresh();
   }
   fs.unlinkSync(file);
+  try { reg(['delete', ONCE, '/v', 'FoxProxyRestore', '/f']); } catch (e) {}
   return true;
 }
-module.exports = { set, restore, read };
+/** Nach Absturz oder Stromausfall: nur, wenn das Programm, das den Proxy gesetzt hat, wirklich nicht mehr laeuft */
+function restoreStale(file) {
+  const j = load(file);
+  if (j && j.pid && j.t > Date.now() - os.uptime() * 1000 && alive(j.pid)) return false;
+  return restore(file);
+}
+module.exports = { set, restore, restoreStale, read, mine, alive };
