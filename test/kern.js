@@ -31,7 +31,8 @@ const ALL = { timeout: 3000, anon: true, https: true, tamper: true, rounds: 1 };
   r = await t(px('socks4', 'socks4')); T('SOCKS4', r.ok && r.type === 'socks4');
   for (const [n, ty] of [['sauber', 'http'], ['socks5', 'socks5'], ['socks4', 'socks4']]) { r = await t(px(n, 'auto')); T('Auto erkennt ' + ty, r.ok && r.type === ty && r.sek < 2, { typ: r.type, sek: r.sek, e: r.error }); }
   r = await t(px('http_pw', 'auto')); T('Auto: sagt, dass ein Passwort fehlt', /Passwort/.test(r.error || ''), r.error);
-  r = await t(px('stumm', 'auto')); T('Auto bei stummem Proxy: ein Zeitlimit statt drei', !r.ok && r.sek < 3.6, { sek: r.sek, e: r.error });
+  r = await t(px('stumm', 'auto')); T('Auto bei stummem Proxy: kaum laenger als ein Zeitlimit', !r.ok && r.sek < 4.8, { sek: r.sek, e: r.error });
+  r = await t(px('einzeln', 'auto'), { anon: false, https: false, tamper: false }); T('Auto: Proxy laesst nur eine Verbindung zu (SOCKS4)', r.ok && r.type === 'socks4', { typ: r.type, sek: r.sek, e: r.error }); r = await t(px('einzeln_h', 'auto'), { anon: false, https: false, tamper: false }); T('... (HTTP, antwortet langsam)', r.ok && r.type === 'http', { typ: r.type, sek: r.sek, e: r.error });
   r = await t(px('tropf')); T('Tropf-Proxy endet am Zeitlimit', !r.ok && r.sek < 3.6, { sek: r.sek, e: r.error });
   r = await t(px('zu', 'auto')); T('Verbindung sofort zu', !r.ok, r.error); r = await t(px(1)); T('Port geschlossen', r.error === 'Verbindung abgelehnt', r.error);
   st.geoAn = false; for (const [n, ty] of [['sauber', 'http'], ['socks5', 'socks5'], ['socks4', 'socks4']]) { r = await t(px(n, ty)); T('ip-api faellt aus: ' + ty + ' gilt trotzdem', r.ok && r.cc === 'NL' && r.ip === W.EXIT, { ok: r.ok, cc: r.cc, sek: r.sek, e: r.error }); }

@@ -76,7 +76,7 @@ function socks4() {
     const t = out(h, port, () => { c.write(Buffer.from([0, 0x5a, 0, 0, 0, 0, 0, 0])); c.pipe(t); t.pipe(c); }); t.on('close', () => c.destroy()); c.on('close', () => t.destroy());
   }); });
 }
-const P = { sauber: 8301, anonym: 8302, offen: 8303, http_pw: 8304, werbung: 8305, mitm: 8306, socks5: 8307, socks5_pw: 8308, socks4: 8309, tropf: 8310, stumm: 8311, ohne_https: 8312, zu: 8313, umleitung: 8314, langsam: 8315, fremd: 8316 };
+const P = { sauber: 8301, anonym: 8302, offen: 8303, http_pw: 8304, werbung: 8305, mitm: 8306, socks5: 8307, socks5_pw: 8308, socks4: 8309, tropf: 8310, stumm: 8311, ohne_https: 8312, zu: 8313, umleitung: 8314, langsam: 8315, fremd: 8316, einzeln: 4145, einzeln_h: 8317 };
 async function start() {
   const S = 8200, T = 8243;
   await listen(http.createServer(dienst), S); await listen(https.createServer(cert('gut'), dienst), T);
@@ -87,6 +87,7 @@ async function start() {
   await listen(net.createServer(c => { c.on('error', () => {}); }), P.stumm); await listen(httpProxy({ noConnect: true }), P.ohne_https);
   await listen(net.createServer(c => { c.on('error', () => {}); c.destroy(); }), P.zu); await listen(httpProxy({ redirect: true }), P.umleitung);
   await listen(httpProxy({ slow: 900 }), P.langsam); await listen(httpProxy({ via: true, xff: () => '192.0.2.77' }), P.fremd);
+  for (const [port, inner] of [[P.einzeln, socks4()], [P.einzeln_h, httpProxy({ slow: 1200 })]]) { let busy = false; await listen(net.createServer(c => { c.on('error', () => {}); if (busy) return c.destroy(); busy = true; c.on('close', () => { busy = false; }); inner.emit('connection', c); }), port); }
   const s = dgram.createSocket('udp4'); s.on('message', (m, ri) => { st.stun++; st.stunVon.push(ri.address); const a = Buffer.alloc(32); a.writeUInt16BE(0x0101, 0); a.writeUInt16BE(12, 2); m.copy(a, 4, 4, 20); a.writeUInt16BE(0x0020, 20); a.writeUInt16BE(8, 22); a[25] = 1; a.writeUInt16BE(ri.port ^ 0x2112, 26); const k = [0x21, 0x12, 0xA4, 0x42]; ri.address.split('.').forEach((x, i) => a[28 + i] = x ^ k[i]); s.send(a, ri.port, ri.address); });
   await new Promise(ok => s.bind(8400, '0.0.0.0', ok)); servers.push(s);
 }

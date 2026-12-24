@@ -8,9 +8,9 @@ concurrency:
   group: test
   cancel-in-progress: true
 jobs:
-  dienste:
+  strategie:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: node test/dienste.js
+      - run: node test/strategie.js

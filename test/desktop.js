@@ -33,16 +33,20 @@ async function launch(keep) {
   await w.click('[data-act=fav1]'); await ev(`favs.push({type:'http',host:'127.0.0.1',port:${P.langsam},user:'',pass:'',st:'wait',r:null});persist()`);
   await ev('closeSheet()'); await w.click('[data-k=nodc]'); await sleep(200); T('Filter "Kein Rechenzentrum"', (await txt()).includes('0 angezeigt')); await w.click('[data-k=nodc]');
   // ---- Antippen waehrend des Tests ----
-  await ev(`list=parse(Array.from({length:400},(_,i)=>['http://','socks5://'][i%2]+'n'+i+'.localhost.de:'+(i%2?${P.socks5}:${P.sauber})).join('\\n')).map(x=>x);0`);
+  await ev(`list=parse(Array.from({length:900},(_,i)=>['http://','socks5://'][i%2]+'n'+i+'.localhost.de:'+(i%2?${P.socks5}:${P.sauber})).join('\\n')).map(x=>x);0`);
   await main(() => { const c = process.mainModule.require('./core.js'), f = c.runTest; global.ALT = f; c.runTest = async (x, a, e) => { await new Promise(r => setTimeout(r, 300 + Math.random() * 500)); return f(x, Object.assign({}, a, { host: '127.0.0.1' }), e); }; }).catch(async () => { await app.evaluate((_, d) => { const c = process.mainModule.require(d + '/core.js'), f = c.runTest; global.ALT = f; c.runTest = async (x, a, e) => { await new Promise(r => setTimeout(r, 300 + Math.random() * 500)); return f(x, Object.assign({}, a, { host: '127.0.0.1' }), e); }; }, WIN); });
-  await ev('set.par=10;resetView();render();startRun(list);0'); await until("list.filter(x=>x.st==='ok').length>12"); let hit = 0;
-  for (let i = 0; i < 40; i++) { const n = 2 + (i % 6), box = await ev(`(()=>{const b=document.querySelectorAll('.pc')[${n}].getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()`); await w.mouse.move(box[0], box[1]); await w.mouse.down(); await sleep(60 + (i % 5) * 60); await w.mouse.up(); await sleep(60); if (await ev("$('#sheet').classList.contains('open')")) hit++; await ev('closeSheet()'); await sleep(40 + (i % 3) * 50); }
-  T('Antippen waehrend des Tests: jedes Mal', hit === 40 && await ev('!!run'), hit + ' von 40');
+  await ev('set.par=10;resetView();render();startRun(list);0'); await until("list.filter(x=>x.st==='ok').length>12"); await ev("$('#main').scrollTop=document.querySelector('.list').offsetTop-$('#main').offsetTop"); await sleep(200); let hit = 0, down = 0;
+  await ev("document.addEventListener('pointerdown',e=>{const b=e.target.closest('.pc');window.DOWN=b?b.dataset.q:''},true)");
+  for (let i = 0; i < 44; i++) { // Es zaehlt, ob genau der Proxy aufgeht, auf dem der Finger lag
+    const n = i % 4, box = await ev(`(()=>{const b=document.querySelectorAll('.pc')[${n}].getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()`); await w.mouse.move(box[0], box[1]); await w.mouse.down(); await sleep(60 + (i % 5) * 60); await w.mouse.up(); await sleep(60);
+    const d = await ev('window.DOWN'); if (d) { down++; if (await ev("$('#sheet').classList.contains('open')&&$('#sheet h3').textContent") === d) hit++; } await ev('closeSheet()'); await sleep(330 + (i % 3) * 50);
+  }
+  T('Antippen waehrend des Tests: jedes Mal der richtige', down > 38 && hit === down && await ev('!!run'), hit + ' von ' + down);
   await ev("document.querySelector('.chips.scroll').scrollLeft=120;$('#fcc').focus();window.FCC=$('#fcc')"); await sleep(2600); T('Auswahlfeld und Filterleiste bleiben beim Aktualisieren stehen', await ev("document.activeElement===window.FCC&&document.contains(window.FCC)&&document.querySelector('.chips.scroll').scrollLeft===120&&!!run"));
   await w.selectOption('#fsort', 'cc'); await sleep(1300); T('Auswahl wirkt', await ev("flt.sort==='cc'&&$('#fsort').value==='cc'")); await w.selectOption('#fsort', 'ping');
   // ---- Fenster zu waehrend des Tests ----
   await notes(); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()); await sleep(600); T('Fenster zu: Test laeuft im Infobereich weiter', (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length === 1 && !BrowserWindow.getAllWindows()[0].isVisible())), await notes());
-  await until('!run', 60000); await sleep(300); let nn = await notes(); T('Mitteilung am Ende', nn.some(x => /^Test fertig \| 400 Proxys gehen, 400 von 400/.test(x)), nn); T('Oberflaeche hat alle Ergebnisse', await ev("list.length===400&&list.every(x=>x.st==='ok')"));
+  await ev('0'); await until('!run', 90000); await sleep(300); let nn = await notes(); T('Mitteilung am Ende', nn.some(x => /^Test fertig \| 900 Proxys gehen, 900 von 900/.test(x)), nn); T('Oberflaeche hat alle Ergebnisse', await ev("list.length===900&&list.every(x=>x.st==='ok')"));
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
   // ---- Stopp und Offline behalten alte Ergebnisse ----
   await ev('set.par=3;startRun(list);0'); await sleep(1500); await w.click('[data-act=stop]'); await until('!run'); T('Stopp: noch nicht Getestete behalten ihr altes Ergebnis', await ev("list.every(x=>x.st==='ok'&&!x.old)"), await toast());

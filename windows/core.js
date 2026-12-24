@@ -17,7 +17,8 @@ const C = {
   SPEED: ['https://speed.cloudflare.com/__down?bytes=', 'http://speed.cloudflare.com/__down?bytes='],
   ME: ['https://www.cloudflare.com/cdn-cgi/trace', 'https://api.ipify.org/', 'https://checkip.amazonaws.com/'],
   NET: [['http://cp.cloudflare.com/generate_204', ''], ['http://www.msftconnecttest.com/connecttest.txt', 'Microsoft Connect Test'], ['http://www.gstatic.com/generate_204', '']],
-  GAP: 2500 // so lange auf den ersten Dienst warten, bevor der Ersatz mitlaeuft
+  GAP: 2500, // so lange auf den ersten Dienst warten, bevor der Ersatz mitlaeuft
+  PAR: 3, RETRY: true // weitere Pruefungen gleichzeitig; Unklares danach einzeln nochmal
 };
 
 // final: ein anderer Weg hilft nicht (z. B. Passwort fehlt)
@@ -136,13 +137,14 @@ function basic(p) { return Buffer.from(p.user + ':' + p.pass, 'utf8').toString('
 function code(status) { const n = parseInt(String(status).split(' ')[1], 10); return isNaN(n) ? 0 : n; }
 const AUTH = 'Proxy will Benutzername und Passwort (407)';
 
-async function tunnel(c, p, host, port) {
+async function tunnel(c, p, host, port, heard) {
   if (p.type.startsWith('http')) {
     const h = host.includes(':') ? '[' + host + ']' : host;
     c.write('CONNECT ' + h + ':' + port + ' HTTP/1.1\r\nHost: ' + h + ':' + port + '\r\nUser-Agent: ' + C.UA + '\r\n' +
       (p.user ? 'Proxy-Authorization: Basic ' + basic(p) + '\r\n' : '') + '\r\n');
     const st = await c.line();
     if (!st.startsWith('HTTP/')) throw new PxErr('Kein HTTP-Proxy');
+    if (heard) heard();
     while ((await c.line()) !== '') { /* Kopfzeilen */ }
     const k = code(st);
     if (k === 407) throw new PxErr(AUTH, true);
@@ -153,6 +155,7 @@ async function tunnel(c, p, host, port) {
     const v = await c.byte(), m = await c.byte();
     if (v === -1) throw new PxErr(auth ? 'Proxy hat die Verbindung geschlossen' : 'Proxy hat die Verbindung geschlossen (vielleicht Anmeldung nötig)');
     if (v !== 5) throw new PxErr('Kein SOCKS5-Proxy');
+    if (heard) heard();
     if (m === 0xFF && !auth) throw new PxErr('SOCKS5 will Benutzername und Passwort', true);
     if (m === 2) {
       if (!auth) throw new PxErr('SOCKS5 will Benutzername und Passwort', true);
@@ -178,7 +181,8 @@ async function tunnel(c, p, host, port) {
     else c.write(Buffer.concat([head, Buffer.from([0, 0, 0, 1]), u, Buffer.from([0]), Buffer.from(host, 'ascii'), Buffer.from([0])]));
     const v = await c.byte(), st = await c.byte();
     if (v === -1) throw new PxErr('Proxy hat die Verbindung geschlossen');
-    if (v !== 0) throw new PxErr('Kein SOCKS4-Proxy');
+    if (v !== 0 || st < 0x5A || st > 0x5D) throw new PxErr('Kein SOCKS4-Proxy');
+    if (heard) heard();
     if (st !== 0x5A) throw new PxErr('SOCKS4: Verbindung abgelehnt (Code ' + st + ')');
     await c.read(6);
   } else throw new PxErr('Unbekannter Typ ' + p.type);
@@ -186,7 +190,7 @@ async function tunnel(c, p, host, port) {
 
 /**
  * Eine Abfrage ueber den Proxy (oder direkt, wenn p fehlt). o.to gilt fuer alles zusammen.
- * o: to, con (nur Verbindungsaufbau), maxBody, headOnly, countOnly, sock + pre (schon offene Verbindung), family
+ * o: to, con (nur Verbindungsaufbau), maxBody, headOnly, countOnly, sock + pre (schon offene Verbindung), family, heard
  */
 async function request(ctx, p, url, o = {}) {
   const t0 = Date.now() - (o.pre || 0), end = t0 + (o.to || 8000);
@@ -197,7 +201,7 @@ async function request(ctx, p, url, o = {}) {
   if (s) ctx.add(s); else s = await connect(ctx, p ? p.host : host, p ? p.port : port, Math.min(o.con || 1e9, end - Date.now()), p ? 0 : o.family);
   const c = new Conn(s, end - Date.now());
   try {
-    if (p && !forward) await tunnel(c, p, host, port);
+    if (p && !forward) await tunnel(c, p, host, port, o.heard);
     if (isTls) {
       const rest = c.buf;
       c.detach();
@@ -219,9 +223,10 @@ async function request(ctx, p, url, o = {}) {
   } finally { c.close(); ctx.del(s); }
 }
 
-async function readResp(c, { maxBody = 0, headOnly = false, countOnly = false }) {
+async function readResp(c, { maxBody = 0, headOnly = false, countOnly = false, heard }) {
   const st = await c.line();
   if (!st.startsWith('HTTP/')) throw new PxErr('Kein HTTP in der Antwort');
+  if (heard) heard();
   const r = { code: code(st), headers: {}, body: '', bytes: 0, bodyMs: 0 };
   let l;
   while ((l = await c.line()) !== '') { const i = l.indexOf(':'); if (i > 0) r.headers[l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim(); }
@@ -274,9 +279,11 @@ function first(parent, end, gap, jobs) {
     next();
   });
 }
+/** Jede Pruefung liefert true, wenn das Ergebnis feststeht. Gibt zurueck, was offen blieb. */
 async function pool(n, jobs) {
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => { while (i < jobs.length) { const j = jobs[i++]; try { await j(); } catch (e) {} } }));
+  let i = 0; const open = [];
+  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => { while (i < jobs.length) { const j = jobs[i++]; let ok = false; try { ok = await j(); } catch (e) {} if (!ok) open.push(j); } }));
+  return open;
 }
 
 function fehler(e) {
@@ -392,25 +399,40 @@ async function environment(ctx) {
 }
 
 // ---------- Pruefung eines Proxys ----------
-/** Typ herausfinden und nach IP und Land fragen. Bei "auto" laufen alle Typen gleichzeitig. */
-async function detect(ctx, base, end, con, sock, pre) {
-  const auto = base.type === 'auto';
-  try {
-    return await first(ctx, end, 0, (auto ? ['http', 'socks5', 'socks4'] : [base.type]).map((type, n) => sub => {
-      const p = Object.assign({}, base, { type });
-      return first(sub, end, C.GAP, [C.GEO, C.TRACE].map((url, k) => async c => {
-        const mine = !n && !k; // die schon offene Verbindung nutzt der erste Weg
-        const r = await request(c, p, url, { to: end - Date.now() + (mine ? pre : 0), con, maxBody: 16384, sock: mine ? sock : null, pre: mine ? pre : 0 });
-        if (r.code === 407) throw new PxErr(AUTH, true);
-        const g = k ? parseTrace(r) : parseGeo(r);
-        if (!g) throw new PxErr(r.code === 200 ? 'Unbrauchbare Antwort' : 'Proxy antwortet mit Fehler ' + r.code);
-        return { p, g, ms: r.ms, url, k };
-      }));
-    }));
-  } catch (e) {
-    if (auto && e instanceof PxErr && rank(e) === 3) throw new PxErr('Kein Proxy an dieser Adresse');
-    throw e;
-  }
+/** Ueber den Proxy nach IP und Land fragen; heard() meldet, sobald er in seiner Sprache antwortet. */
+function geoVia(ctx, p, end, con, sock, pre, heard) {
+  return first(ctx, end, C.GAP, [C.GEO, C.TRACE].map((url, k) => async c => {
+    const r = await request(c, p, url, { to: end - Date.now() + (k ? 0 : pre), con, maxBody: 16384, sock: k ? null : sock, pre: k ? 0 : pre, heard }); // die schon offene Verbindung nutzt der erste Weg
+    if (r.code === 407) throw new PxErr(AUTH, true);
+    const g = k ? parseTrace(r) : parseGeo(r);
+    if (!g) throw new PxErr(r.code === 200 ? 'Unbrauchbare Antwort' : 'Proxy antwortet mit Fehler ' + r.code);
+    return { p, g, ms: r.ms, url, k };
+  }));
+}
+const SOCKSPORT = /^(108\d|108\d\d|414[45]|4153|5678|9050|9150|1337|7497)$/;
+/** Typ unbekannt: den wahrscheinlichsten zuerst, die anderen kurz danach dazu. Meldet sich einer, hoeren die anderen auf. */
+function detect(ctx, base, to, con, sock, pre) {
+  if (base.type !== 'auto') return geoVia(ctx, base, Date.now() - pre + to, con, sock, pre);
+  return new Promise((res, rej) => {
+    const types = SOCKSPORT.test(String(base.port)) ? ['socks5', 'socks4', 'http'] : ['http', 'socks5', 'socks4'], subs = [];
+    let failed = 0, known = -1, err = null, done = false, t = null;
+    const fin = (f, v) => { if (done) return; done = true; clearTimeout(t); subs.forEach(s => s.stop()); f(v); };
+    const next = () => {
+      clearTimeout(t);
+      if (done || known >= 0 || subs.length >= types.length) return;
+      const n = subs.length, sub = new Ctx(ctx); subs.push(sub);
+      const heard = () => { if (known < 0) { known = n; clearTimeout(t); subs.forEach((s, i) => { if (i !== n) s.stop(); }); } };
+      geoVia(sub, Object.assign({}, base, { type: types[n] }), Date.now() - (n ? 0 : pre) + to, con, n ? null : sock, n ? 0 : pre, heard).then(v => fin(res, v), e => {
+        if (known >= 0 && known !== n) return;
+        err = worse(err, e); failed++;
+        if (known === n || e.final || ctx.off) fin(rej, err);
+        else if (failed === types.length) fin(rej, rank(err) === 3 ? new PxErr('Kein Proxy an dieser Adresse') : err);
+        else if (failed === subs.length) next();
+      });
+      if (subs.length < types.length && !done) t = setTimeout(next, Math.min(1500, to / 4));
+    };
+    next();
+  });
 }
 
 /** a: type, host, port, user, pass, timeout, rounds, anon, https, tamper, speed, sites, target */
@@ -423,19 +445,19 @@ async function runTest(ctx, a, env) {
   let sock, d;
   try { sock = await connect(ctx, base.host, base.port, con); } catch (e) { return bad('connect', e); }
   r.connectMs = Date.now() - t0;
-  try { d = await detect(ctx, base, t0 + to, con, sock, r.connectMs); } catch (e) { return bad('proxy', e); } finally { ctx.del(sock); }
+  try { d = await detect(ctx, base, to, con, sock, r.connectMs); } catch (e) { return bad('proxy', e); } finally { ctx.del(sock); }
   const p = d.p, put = g => { for (const k of ['ip', 'country', 'cc', 'city', 'isp', 'kind']) if (g[k]) r[k] = g[k]; if (g.known) r.known = true; };
   r.ok = true; r.type = p.type; put(d.g);
 
-  // Alles Weitere gleichzeitig, aber hoechstens drei auf einmal: mehr erlauben viele Proxys nicht
+  // Alles Weitere gleichzeitig, aber hoechstens C.PAR auf einmal: mehr erlauben viele Proxys nicht
   const lim = Math.min(to, Math.max(4000, d.ms * 5 + 2000)), ask = (c, url, o) => request(c, p, url, Object.assign({ to: lim, con }, o));
   const v6 = net.isIPv6(base.host), own = () => (env.ips.some(x => net.isIPv6(x) === v6) ? env.ips : []);
   const jobs = []; let sum = d.ms, okN = 1;
   if (a.https !== false) jobs.push(async () => {
     try {
       await first(ctx, Date.now() + lim, C.GAP, C.TLS.map(u => async c => { const x = await ask(c, u, { maxBody: 2048 }); if (x.code !== 200) throw new PxErr('Antwort ' + x.code); }));
-      r.https = true; r.cert = 'ok';
-    } catch (e) { r.https = false; if (certErr(e) && env.tls) r.cert = 'bad'; }
+      r.https = true; r.cert = 'ok'; return true;
+    } catch (e) { r.https = false; if (certErr(e) && env.tls) r.cert = 'bad'; return certErr(e) || /^Tunnel abgelehnt/.test(e.message); }
   });
   if (a.anon !== false) jobs.push(async () => {
     let j = { ip: norm(r.ip), hdr: [] }; // SOCKS fasst Kopfzeilen nicht an
@@ -444,24 +466,27 @@ async function runTest(ctx, a, env) {
     if (env.refresh && (!v.anon || (v.fwd && v.fwd.length))) { await env.refresh(); v = anonOf(j, own(), r.ip); }
     if (v.anon) r.anon = v.anon; else r.anonWhy = 'ip';
     if (v.fwd && v.fwd.length) r.fwd = v.fwd.slice(0, 3).join(', ');
+    return true;
   });
-  if (a.tamper && env.html) jobs.push(async () => { const h = await ask(ctx, C.HTML, { maxBody: 65536 }); if (h.code === 200) r.html = flat(h.body) === flat(env.html) ? 'ok' : 'bad'; });
-  if (d.k) jobs.push(async () => { const g = parseGeo(await ask(ctx, C.GEO, { maxBody: 16384 })); if (g) put(g); }); // Anbieter und Art nachreichen
+  if (a.tamper && env.html) jobs.push(async () => { const h = await ask(ctx, C.HTML, { maxBody: 65536 }); if (h.code !== 200) return false; r.html = flat(h.body) === flat(env.html) ? 'ok' : 'bad'; return true; });
+  if (d.k) jobs.push(async () => { const g = parseGeo(await ask(ctx, C.GEO, { maxBody: 16384 })); if (g) put(g); return !!g; }); // Anbieter und Art nachreichen
   if (rounds > 1) jobs.push(async () => {
     for (let i = 1; i < rounds && !ctx.off; i++) { try { const x = await ask(ctx, d.url, { maxBody: 16384, to }); if (d.k ? parseTrace(x) : parseGeo(x)) { okN++; sum += x.ms; } } catch (e) {} }
+    return true;
   });
   if (Array.isArray(a.sites) && a.sites.length) {
     r.sites = a.sites.map(s => ({ name: s.name, code: 0, ok: false }));
     a.sites.forEach((s, i) => jobs.push(async () => {
-      try { const x = await ask(ctx, s.url, { headOnly: true, to }); r.sites[i] = { name: s.name, code: x.code, ms: x.ms, ok: x.code >= 200 && x.code < 400 }; }
-      catch (e) { r.sites[i].error = fehler(e); }
+      try { const x = await ask(ctx, s.url, { headOnly: true, to }); r.sites[i] = { name: s.name, code: x.code, ms: x.ms, ok: x.code >= 200 && x.code < 400 }; return true; }
+      catch (e) { r.sites[i].error = fehler(e); return false; }
     }));
   }
   const target = String(a.target || '');
   if (target.startsWith('http')) jobs.push(async () => {
-    try { const x = await ask(ctx, target, { headOnly: true, to }); r.target = { code: x.code, ms: x.ms }; } catch (e) { r.target = { code: 0, error: fehler(e) }; }
+    try { const x = await ask(ctx, target, { headOnly: true, to }); r.target = { code: x.code, ms: x.ms }; return true; } catch (e) { r.target = { code: 0, error: fehler(e) }; return false; }
   });
-  await pool(3, jobs);
+  const open = await pool(C.PAR, jobs);
+  if (C.RETRY) for (const j of open) { if (ctx.off || Date.now() - t0 > to * 2) break; await j().catch(() => {}); } // nochmal, diesmal allein
   r.ms = Math.round(sum / okN);
   if (rounds > 1) { r.rel = okN + '/' + rounds; r.relOk = okN; r.relN = rounds; }
   // Tempo zuletzt und allein, sonst misst man die anderen Abfragen mit
