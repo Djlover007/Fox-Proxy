@@ -1,0 +1,96 @@
+'use strict';
+// Kleine Testwelt: eigene Pruefdienste und Proxys mit bekannten Eigenschaften.
+// Direkte Anfragen kommen von 127.0.0.1 ("eigene IP" 198.51.100.7), Proxys gehen ueber 127.0.0.2 hinaus ("203.0.113.50").
+const net = require('net'), http = require('http'), https = require('https'), tls = require('tls'), dgram = require('dgram'), fs = require('fs'), { execFileSync } = require('child_process');
+const DIR = process.env.WELT_DIR || require('os').tmpdir() + '/foxwelt';
+const OWN = '198.51.100.7', EXIT = '203.0.113.50';
+const st = { hits: {}, seite: [], stun: 0, stunVon: [], geoAn: true, traceAn: true, meAn: true, judgeAn: true, html: '<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>\n', own: OWN, laengste: {}, verz: 0 };
+const map = a => { a = String(a).replace('::ffff:', ''); return a === '127.0.0.1' || a === '::1' ? st.own : a === '127.0.0.2' ? EXIT : a; };
+function cert(name) {
+  fs.mkdirSync(DIR, { recursive: true }); const k = `${DIR}/${name}.key`, c = `${DIR}/${name}.pem`;
+  if (!fs.existsSync(c)) execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', k, '-out', c, '-days', '30', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'], { stdio: 'ignore' });
+  return { key: fs.readFileSync(k), cert: fs.readFileSync(c) };
+}
+function dienst(q, r) {
+  const ip = map(q.socket.remoteAddress), u = new URL(q.url, 'http://x'), p = u.pathname; st.hits[p] = (st.hits[p] || 0) + 1;
+  const go = (code, type, body, h) => setTimeout(() => { r.writeHead(code, Object.assign({ 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) }, h)); r.end(body); }, st.verz);
+  if (p === '/geo') return st.geoAn ? go(200, 'application/json', JSON.stringify({ status: 'success', country: 'Deutschland', countryCode: 'DE', city: 'Reichenbach', isp: 'Test-ISP', mobile: false, proxy: true, hosting: true, query: ip })) : st.geoAn === null ? 0 : q.socket.destroy();
+  if (p === '/trace') return st.traceAn ? go(200, 'text/plain', `fl=1\nh=x\nip=${ip}\nts=1\nloc=NL\ntls=off\n`) : q.socket.destroy();
+  if (p === '/me') return st.meAn ? go(200, 'text/plain', ip + '\n') : q.socket.destroy();
+  if (p === '/ok') return st.meAn ? go(204, 'text/plain', '') : q.socket.destroy();
+  if (p === '/html') return go(200, 'text/html', st.html);
+  if (p === '/judge') { if (!st.judgeAn) return q.socket.destroy(); // wie httpbin hinter einem Lastverteiler
+    const h = {}; for (const k in q.headers) if (!['host', 'connection'].includes(k)) h[k.replace(/(^|-)(\w)/g, (m, a, b) => a + b.toUpperCase())] = q.headers[k];
+    h['X-Forwarded-For'] = (q.headers['x-forwarded-for'] ? q.headers['x-forwarded-for'] + ', ' : '') + ip; h['X-Forwarded-Port'] = '80'; h['X-Forwarded-Proto'] = 'http';
+    return go(200, 'application/json', JSON.stringify({ args: {}, headers: h, origin: h['X-Forwarded-For'] }, null, 2)); }
+  if (p === '/azenv') return go(200, 'text/html', '<html><body><h1>PHP Proxy Judge</h1>\n<pre>\n' + Object.keys(q.headers).map(k => 'HTTP_' + k.toUpperCase().replace(/-/g, '_') + ' = ' + q.headers[k]).join('\n') + `\nREMOTE_ADDR = ${ip}\nREQUEST_METHOD = GET\n</pre></body></html>`);
+  if (p === '/big') { const n = +u.searchParams.get('bytes') || +u.search.replace(/\D/g, '') || 1e6; r.writeHead(200, { 'Content-Length': n }); return r.end(Buffer.alloc(n)); }
+  if (p === '/liste') return go(200, 'text/plain', st.liste || '');
+  if (p === '/seite') { st.seite.push({ ip, cookie: q.headers.cookie || '' }); return go(200, 'text/html', `<!doctype html><title>Testseite</title><meta name=viewport content="width=device-width"><h1 id=ip>${ip}</h1><p id=c>${q.headers.cookie || 'kein Cookie'}</p>`, { 'Set-Cookie': 'fuchs=' + st.seite.length + '; Max-Age=86400' }); }
+  go(404, 'text/plain', 'nein');
+}
+const servers = [];
+const listen = (s, port) => new Promise((ok, no) => { s.on('error', no); s.listen(port, '0.0.0.0', () => { servers.push(s); ok(); }); });
+const out = (host, port, cb) => { const s = net.connect({ host: ['localhost', '10.0.2.2'].includes(host) ? '127.0.0.1' : host, port, localAddress: /^(localhost|127\.|10\.0\.2\.2)/.test(host) ? '127.0.0.2' : undefined }, cb); s.on('error', () => {}); return s; };
+/** o: auth, via, xff(ip => wert), tamper, mitm, noConnect, redirect, slow */
+function httpProxy(o = {}) {
+  const s = http.createServer((q, r) => {
+    const go = () => {
+      if (o.auth && q.headers['proxy-authorization'] !== 'Basic ' + Buffer.from(o.auth).toString('base64')) { r.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="t"' }); return r.end(); }
+      if (!/^http:/.test(q.url)) { r.writeHead(400); return r.end(); }
+      if (o.redirect) { r.writeHead(302, { Location: 'http://werbung.example/' }); return r.end(); }
+      const u = new URL(q.url), h = Object.assign({}, q.headers); delete h['proxy-authorization']; delete h['proxy-connection'];
+      if (o.via) h.via = '1.1 testproxy'; if (o.xff) h['x-forwarded-for'] = o.xff(map(q.socket.remoteAddress));
+      const lokal = ['localhost', '127.0.0.1', '10.0.2.2'].includes(u.hostname);
+      const x = http.request({ host: lokal ? '127.0.0.1' : u.hostname, port: u.port || 80, path: u.pathname + u.search, method: q.method, headers: h, localAddress: lokal ? '127.0.0.2' : undefined, agent: false }, a => {
+        if (!o.tamper || !/html/.test(a.headers['content-type'] || '')) { r.writeHead(a.statusCode, a.headers); return a.pipe(r); }
+        let b = ''; a.on('data', d => b += d); a.on('end', () => { b = b.replace(/<\/body>/i, '<script src="http://werbung.example/w.js"></script></body>'); const h2 = Object.assign({}, a.headers); delete h2['content-length']; r.writeHead(a.statusCode, h2); r.end(b); });
+      });
+      x.on('error', () => { r.writeHead(502); r.end('Bad Gateway'); }); q.pipe(x);
+    };
+    o.slow ? setTimeout(go, o.slow) : go();
+  });
+  s.on('connect', (q, c, head) => {
+    c.on('error', () => {});
+    if (o.auth && q.headers['proxy-authorization'] !== 'Basic ' + Buffer.from(o.auth).toString('base64')) return c.end('HTTP/1.1 407 Auth\r\n\r\n');
+    if (o.noConnect) return c.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+    const [h, p] = q.url.split(/:(?=\d+$)/);
+    if (o.mitm) { c.write('HTTP/1.1 200 OK\r\n\r\n'); const t = new tls.TLSSocket(c, Object.assign({ isServer: true }, cert('boese'))); t.on('error', () => {}); return t.on('data', () => t.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi')); }
+    const go = () => { const t = out(h.replace(/[\[\]]/g, ''), +p, () => { c.write('HTTP/1.1 200 OK\r\n\r\n'); if (head.length) t.write(head); c.pipe(t); t.pipe(c); }); t.on('close', () => c.destroy()); c.on('close', () => t.destroy()); };
+    o.slow ? setTimeout(go, o.slow) : go();
+  });
+  return s;
+}
+function socks5(o = {}) {
+  return net.createServer(c => { let step = 0; c.on('error', () => {});
+    c.on('data', function f(d) {
+      if (step === 0) { if (d[0] !== 5) return c.destroy(); const m = d.subarray(2, 2 + d[1]); if (o.auth && !m.includes(2)) return c.end(Buffer.from([5, 255])); step = o.auth ? 1 : 2; return c.write(Buffer.from([5, o.auth ? 2 : 0])); }
+      if (step === 1) { const u = d.subarray(2, 2 + d[1]) + '', p = d.subarray(3 + d[1], 3 + d[1] + d[2 + d[1]]) + ''; const ok = u + ':' + p === o.auth; step = 2; c.write(Buffer.from([1, ok ? 0 : 1])); if (!ok) c.end(); return; }
+      c.removeListener('data', f); c.pause(); const h = d[3] === 3 ? d.subarray(5, 5 + d[4]) + '' : [...d.subarray(4, 8)].join('.'), port = d.readUInt16BE(d[3] === 3 ? 5 + d[4] : 8);
+      const t = out(h, port, () => { c.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0])); c.pipe(t); t.pipe(c); }); t.on('error', () => c.end(Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]))); t.on('close', () => c.destroy()); c.on('close', () => t.destroy());
+    }); });
+}
+function socks4() {
+  return net.createServer(c => { c.on('error', () => {}); c.once('data', d => {
+    if (d[0] !== 4) return c.destroy(); c.pause(); let h = [...d.subarray(4, 8)].join('.'); const port = d.readUInt16BE(2), z = d.indexOf(0, 8); if (/^0\.0\.0\.[1-9]/.test(h)) h = d.subarray(z + 1, d.indexOf(0, z + 1)) + '';
+    const t = out(h, port, () => { c.write(Buffer.from([0, 0x5a, 0, 0, 0, 0, 0, 0])); c.pipe(t); t.pipe(c); }); t.on('close', () => c.destroy()); c.on('close', () => t.destroy());
+  }); });
+}
+const P = { sauber: 8301, anonym: 8302, offen: 8303, http_pw: 8304, werbung: 8305, mitm: 8306, socks5: 8307, socks5_pw: 8308, socks4: 8309, tropf: 8310, stumm: 8311, ohne_https: 8312, zu: 8313, umleitung: 8314, langsam: 8315, fremd: 8316 };
+async function start() {
+  const S = 8200, T = 8243;
+  await listen(http.createServer(dienst), S); await listen(https.createServer(cert('gut'), dienst), T);
+  await listen(httpProxy(), P.sauber); await listen(httpProxy({ via: true }), P.anonym); await listen(httpProxy({ via: true, xff: ip => ip }), P.offen);
+  await listen(httpProxy({ auth: 'bob:geh%eim' }), P.http_pw); await listen(httpProxy({ tamper: true }), P.werbung); await listen(httpProxy({ mitm: true }), P.mitm);
+  await listen(socks5(), P.socks5); await listen(socks5({ auth: 'bob:geheim' }), P.socks5_pw); await listen(socks4(), P.socks4);
+  await listen(net.createServer(c => { c.on('error', () => {}); const t = setInterval(() => { try { c.write('H'); } catch (e) {} }, 700); c.on('close', () => clearInterval(t)); }), P.tropf);
+  await listen(net.createServer(c => { c.on('error', () => {}); }), P.stumm); await listen(httpProxy({ noConnect: true }), P.ohne_https);
+  await listen(net.createServer(c => { c.on('error', () => {}); c.destroy(); }), P.zu); await listen(httpProxy({ redirect: true }), P.umleitung);
+  await listen(httpProxy({ slow: 900 }), P.langsam); await listen(httpProxy({ via: true, xff: () => '192.0.2.77' }), P.fremd);
+  const s = dgram.createSocket('udp4'); s.on('message', (m, ri) => { st.stun++; st.stunVon.push(ri.address); const a = Buffer.alloc(32); a.writeUInt16BE(0x0101, 0); a.writeUInt16BE(12, 2); m.copy(a, 4, 4, 20); a.writeUInt16BE(0x0020, 20); a.writeUInt16BE(8, 22); a[25] = 1; a.writeUInt16BE(ri.port ^ 0x2112, 26); const k = [0x21, 0x12, 0xA4, 0x42]; ri.address.split('.').forEach((x, i) => a[28 + i] = x ^ k[i]); s.send(a, ri.port, ri.address); });
+  await new Promise(ok => s.bind(8400, '0.0.0.0', ok)); servers.push(s);
+}
+/** Adressen der eigenen Dienste, passend zu C in core.js / ProxyCore.java */
+const dienste = (h = 'localhost') => ({ GEO: `http://${h}:8200/geo`, TRACE: `http://${h}:8200/trace`, JUDGE: [`http://${h}:8200/judge`, `http://${h}:8200/azenv`], TLS: [`https://${h}:8243/trace`], HTML: `http://${h}:8200/html`, SPEED: [`https://${h}:8243/big?bytes=`, `http://${h}:8200/big?bytes=`], ME: [`http://${h}:8200/trace`, `http://${h}:8200/me`], NET: [[`http://${h}:8200/ok`, '']] });
+module.exports = { start, stop: () => servers.forEach(s => s.close()), st, P, OWN, EXIT, dienste, ca: () => { cert('gut'); return DIR + '/gut.pem'; } };
+if (require.main === module) start().then(() => console.log('laeuft', P));
