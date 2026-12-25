@@ -1025,7 +1025,7 @@ function plainStart(id){
 }
 function plainKey(){
   openSheet('<h3>Plain Proxies verbinden</h3>'+
-    '<div class="srow"><b>1. Schlüssel holen</b><small>Die Seite öffnet sich im Browser. Melde dich bei Plain Proxies an, erstelle einen API-Schlüssel („API Key“) und kopiere ihn.</small><button class="btn" data-act="plainurl">'+ic('globe')+'Seite öffnen</button></div>'+
+    '<div class="srow"><b>1. Schlüssel holen</b><small>Die Seite öffnet sich im Browser. Melde dich bei Plain Proxies an und geh zu „Account“ › „API Keys“. Tippe auf „Generate New Key“ und kopiere den Schlüssel. Andere Schlüssel, etwa zum Signieren, passen hier nicht.</small><button class="btn" data-act="plainurl">'+ic('globe')+'Seite öffnen</button></div>'+
     '<div class="srow"><b>2. Schlüssel einfügen</b><input type="password" id="pKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="API-Schlüssel"><button class="btn" data-act="plainpaste">'+ic('paste')+'Einfügen</button>'+
     '<small>Er bleibt verschlüsselt auf diesem '+(WIN?'PC':'Handy')+' und geht nur an Plain Proxies. Zeig ihn niemandem, auch nicht auf Bildschirmfotos.</small></div>'+
     '<button class="btn pri wide" data-act="plaingo">Verbinden</button><button class="btn wide" data-act="close">Abbrechen</button>');

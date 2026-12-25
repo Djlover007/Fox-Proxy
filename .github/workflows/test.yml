@@ -49,7 +49,7 @@ jobs:
           (cd android && chmod +x gradlew && ./gradlew assembleDebug -q) && cp $O echt.apk
           WELT_DIR=$PWD/welt node test/testwelt-apk.js
           (cd android && ./gradlew assembleDebug -q) && cp $O neu.apk
-          curl -sSL -o alt8.apk https://github.com/${{ github.repository }}/releases/download/build-8/FoxProxy.apk
+          curl -sSL -o alt9.apk https://github.com/${{ github.repository }}/releases/download/build-9/FoxProxy.apk
           ls -la *.apk welt
       - uses: actions/upload-artifact@v4
         with:
@@ -67,6 +67,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur anbieter]') && '[{"name":"a34","api":34,"nur":"konto"},{"name":"a28","api":28,"nur":"konto"},{"name":"c30","api":30,"nur":"konto"},{"name":"c35","api":35,"art":"google_apis","nur":"konto"}]' ||
+          contains(github.event.head_commit.message, '[ohne dienst]') && '[{"name":"a34","api":34,"nur":"update,test,anbieter,offline"},{"name":"c34","api":34,"nur":"browser,neustart,konto"},{"name":"a28","api":28,"nur":"update,test,anbieter,konto,neustart"},{"name":"c30","api":30,"nur":"browser,konto"},{"name":"c35","api":35,"art":"google_apis","nur":"browser,neustart,anbieter,konto"}]' ||
           '[{"name":"a34","api":34,"nur":"update,test,anbieter,offline"},{"name":"b34","api":34,"nur":"dienst"},{"name":"c34","api":34,"nur":"browser,neustart,konto"},{"name":"d34","api":34,"nur":"echt"},{"name":"a28","api":28,"nur":"update,test,anbieter,neustart"},{"name":"b28","api":28,"nur":"dienst,offline","dauer":500},{"name":"c30","api":30,"nur":"browser,konto"},{"name":"c35","api":35,"art":"google_apis","nur":"browser,neustart,anbieter,konto"}]') }}
     steps:
       - uses: actions/checkout@v4
