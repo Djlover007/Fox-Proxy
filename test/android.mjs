@@ -68,6 +68,29 @@ if (want('update')) await step('Update von Version 9', async () => {
   T('Plain Proxies laeuft weiter, ohne neue Proxys zu erzeugen', await app.ev(`${an}aboLoad(abos[1]).then(r=>JSON.stringify(r))`) === '{"neu":0,"weg":0}' && A.st.gen === g, [A.st.gen, g]);
   st.liste = [px('sauber'), px('anonym'), `${H}:30010`].join('\n'); T('Alte Liste laedt weiter: neuer da, weggefallener weg, geloeschter bleibt weg', await app.ev("aboLoad(abos[0]).then(()=>favs.filter(f=>f.abo!=='a2').map(f=>f.port).sort().join())") === [P.anonym, P.sauber, P.socks5_pw].sort().join(), await app.ev('JSON.stringify(favs.map(f=>[f.port,f.abo]))')); sh(`pm uninstall ${PKG}`);
 });
+if (want('signatur')) await step('Schluesselwechsel', async () => {
+  // alt11 (veroeffentlicht) -> neu 800 (kennt den Wechsel, alter Schluessel) -> rot 801 (Probe-Schluessel) -> rot2 802; falsch 803: nur alter Schluessel; boese 804: vom alten auf einen fremden gewechselt
+  const NEUN = API >= 28, code = () => +(/versionCode=(\d+)/.exec(sh('dumpsys package ' + PKG)) || [])[1], inst = f => { try { return adb('install', '-r', '-g', f).trim(); } catch (e) { return String(e.stdout || '') + String(e.stderr || e.message); } };
+  const lege = f => { adb('push', f, '/data/local/tmp/u.apk'); sh('chmod 644 /data/local/tmp/u.apk'); return sh(`run-as ${PKG} sh -c 'mkdir -p cache; cp /data/local/tmp/u.apk cache/update.apk; ls -l cache/update.apk'`); };
+  /** Update so wie in der App: ihre eigene Pruefung, dann das Fenster von Android bestaetigen */
+  const update = async (f, ziel) => {
+    lege(f); let r = ''; app.ev("Capacitor.Plugins.Updater.install().then(()=>{window.INST='ok'},e=>{window.INST=String(e.message||e)});1").catch(() => {}); r = await until(() => app.ev('window.INST||""'), 15000) || ''; if (r && r !== 'ok') { await app.ev('window.INST="";1'); return r; }
+    const e = Date.now() + 90000; while (code() !== ziel && Date.now() < e) { const b = ui().find(a => /^(update|install|aktualisieren|installieren)$/i.test(a.text) && a.enabled === 'true'); if (b) { shot('sig-dialog-' + ziel); sh(`input tap ${(b.b[0] + b.b[2]) >> 1} ${(b.b[1] + b.b[3]) >> 1}`); } await sleep(1200); }
+    await sleep(2500); await start(); return code() === ziel ? 'ok' : 'nicht installiert, Version ' + code(); };
+  const daten = `JSON.stringify([favs.map(f=>[f.port,f.pass,f.note||""]),abos.map(a=>[a.name,a.key||""]),set.timeout,SEC,!!localStorage.getItem('fp-favs')])`;
+  T('Version 11 installiert', /Success/.test(inst('alt11.apk')) && code() === 11, code()); sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`); await start();
+  await app.ev(`set.autoUpd=false;favs=[{type:'socks5',host:'${H}',port:${P.socks5_pw},user:'bob',pass:'geheim',note:'gekauft',st:'wait',r:null}];abos=[{id:'a2',name:'Plain Proxies',kind:'plain',url:PLAIN.home,type:'auto',every:24,last:Date.now(),key:'${A.KEY}',opt:plainOpt({n:5}),plans:[],gen:{}}];set.timeout=5;saveSet();saveSec('fp-abos',abos);persist();flushAll().then(()=>1)`); await sleep(800); const vor = await app.ev(daten); T('Daten liegen verschluesselt', /true,false\]$/.test(vor), vor);
+  if (NEUN) { const r = await update('rot.apk', 801); T('Version 11 lehnt den neuen Schluessel noch ab, deshalb erst Version 12', /Signatur passt nicht/.test(r) && code() === 11, r); }
+  let r = await update('neu.apk', 800); T('Update auf Version 12 in der App (alter Schluessel)', r === 'ok' && await app.ev(daten) === vor, [r, await app.ev(daten)]);
+  r = await update('rot.apk', 801); T('Update mit neuem Schluessel in der App', r === 'ok', r); T('Alle Daten noch da, auch die verschluesselten', await app.ev(daten) === vor, await app.ev(daten)); shot('sig-nach-wechsel');
+  const sig = (/signatures=PackageSignatures\{[^\n]*/.exec(sh('dumpsys package ' + PKG)) || [''])[0]; say('  ' + sig.slice(0, 300)); if (NEUN) T('Android kennt den Wechsel (alter Schluessel nur noch in der Vorgeschichte)', !/past signatures:\[\]/.test(sig) && /past signatures:\[/.test(sig) || /version:[34]/.test(sig), sig.slice(0, 200));
+  if (NEUN) {
+    r = inst('falsch.apk'); T('Gefaelschtes Update mit dem alten, offenen Schluessel: Android lehnt ab', /INCOMPATIBLE|signatures do not match/i.test(r) && code() === 801, r.slice(-220)); r = await update('falsch.apk', 803); T('... und die App selbst auch', /kein echtes Update/.test(r) && code() === 801, r);
+    r = inst('boese.apk'); T('Vom alten auf einen fremden Schluessel gewechselt: Android lehnt ab', /INCOMPATIBLE|signatures do not match/i.test(r) && code() === 801, r.slice(-220)); r = await update('boese.apk', 804); T('... und die App selbst auch', /kein echtes Update/.test(r) && code() === 801, r);
+  }
+  r = await update('rot2.apk', 802); T('Naechstes normales Update mit dem neuen Schluessel', r === 'ok' && await app.ev(daten) === vor, [r, code()]); shot('sig-ende');
+  if (!NEUN) say('  Vor Android 9 zaehlt nur der alte Schluessel, ein gefaelschtes Update ginge dort weiter: ' + inst('falsch.apk').slice(-160)); sh('pm uninstall ' + PKG);
+});
 const APK = want('echt') ? 'echt.apk' : 'neu.apk';
 T('Neue Version installiert', /Success/.test(adb('install', '-r', '-g', APK))); adb('logcat', '-c'); adb('logcat', '-b', 'crash', '-c'); await start(); shot('start'); await app.ev("set.autoUpd=false;saveSet();1");
 
