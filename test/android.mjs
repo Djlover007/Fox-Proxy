@@ -88,6 +88,8 @@ if (want('test')) await step('Test und Antippen', async () => {
 });
 
 if (want('anbieter')) await step('Plain Proxies verbinden', async () => {
+  // Einmal beim echten Anbieter anklopfen, mit einem Schluessel, den es nicht gibt: Antwortet er so, wie es in seiner Anleitung steht?
+  { const e = await app.ev("P.api({url:PLAIN.api+'/plans?per_page=1',method:'GET',headers:{'X-API-KEY':'fox-proxy-test-kein-konto','Accept':'application/json'},body:''}).then(r=>r.status+' '+r.text.slice(0,300),e=>'E '+e.message)"); say('  echte Schnittstelle: ' + e); say('  Meldung in der App: ' + await app.ev("plainPlans('fox-proxy-test-kein-konto').then(()=>'angenommen?!',e=>e.message)")); }
   await A.start(H); const pl = A.st; await app.ev(`favs=[];abos=[];saveSec('fp-abos',abos);persist();PLAIN.api='${A.base()}/api/user';go('fav');1`); await sleep(500); await tapSel('[data-act=aboadd]'); shot('anbieter1'); await tapSel('[data-act=plainnew]');
   await app.ev(`$('#pKey').value='falsch-falsch';document.querySelector('[data-act=plaingo]').click();1`); T('Falscher Schluessel', await until(() => app.ev("/Schlüssel stimmt nicht/.test($('#toast').textContent)"), 8000), await app.ev("$('#toast').textContent"));
   await app.ev(`P.copy({text:'${A.KEY}'}).then(()=>1)`); await tapSel('[data-act=plainpaste]'); await sleep(500); T('Schluessel eingefuegt', await app.ev("$('#pKey').value") === A.KEY); await tapSel('[data-act=plaingo]'); await until(() => app.ev("!!document.querySelector('[data-act=plainsave]')"), 10000); await sleep(600); shot('anbieter2');
