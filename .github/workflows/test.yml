@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur anbieter]') && '[{"name":"a34","api":34,"nur":"anbieter,konto"},{"name":"a28","api":28,"nur":"anbieter,konto"},{"name":"c35","api":35,"art":"google_apis","nur":"anbieter,konto"}]' ||
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur anbieter]') && '[{"name":"a34","api":34,"nur":"konto"},{"name":"a28","api":28,"nur":"konto"},{"name":"c30","api":30,"nur":"konto"},{"name":"c35","api":35,"art":"google_apis","nur":"konto"}]' ||
           '[{"name":"a34","api":34,"nur":"update,test,anbieter,offline"},{"name":"b34","api":34,"nur":"dienst"},{"name":"c34","api":34,"nur":"browser,neustart,konto"},{"name":"d34","api":34,"nur":"echt"},{"name":"a28","api":28,"nur":"update,test,anbieter,neustart"},{"name":"b28","api":28,"nur":"dienst,offline","dauer":500},{"name":"c30","api":30,"nur":"browser,konto"},{"name":"c35","api":35,"art":"google_apis","nur":"browser,neustart,anbieter,konto"}]') }}
     steps:
       - uses: actions/checkout@v4

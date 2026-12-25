@@ -344,15 +344,22 @@ class SiteBrowser {
     private void show(State st, TextView msg, TextView take, GradientDrawable shape) {
         int n = st.found.size(), mask = st.masked();
         String host = String.valueOf(Uri.parse(st.url).getHost());
-        msg.setText(n > 0 ? (mask > 0 ? (mask == 1 ? "Bei einem" : "Bei " + mask) + " ist das Passwort verdeckt. Zeig es auf der Seite an oder kopiere es dort, dann erkennt Fox Proxy es."
+        set(msg, n > 0 ? (mask > 0 ? (mask == 1 ? "Bei einem" : "Bei " + mask) + " ist das Passwort verdeckt. Zeig es auf der Seite an oder kopiere es dort, dann erkennt Fox Proxy es."
                 : "Gefunden! Hast du mehrere Listen oder Seiten? Öffne sie nacheinander, Fox Proxy sammelt mit.")
                 : host.startsWith("accounts.google.") ? "Google lässt die Anmeldung in Apps oft nicht zu. Nimm dann E-Mail und Passwort. Über „Passwort vergessen“ beim Anbieter bekommst du eins."
                 : st.login ? "Melde dich an und öffne dann die Seite mit deinen Proxys. Fox Proxy merkt sich nur die Anmeldung, nicht dein Passwort."
                 : "Auf dieser Seite sind noch keine Proxys. Öffne die Seite mit deiner Proxy-Liste.");
-        take.setText(n > 0 ? (n == 1 ? "1 Proxy" : n + " Proxys") + " übernehmen" : "Noch keine Proxys");
+        if (!set(take, n > 0 ? (n == 1 ? "1 Proxy" : n + " Proxys") + " übernehmen" : "Noch keine Proxys")) return;
         take.setTextColor(n > 0 ? Color.WHITE : Color.parseColor("#6F685F"));
         shape.setColor(n > 0 ? ORANGE : GREY);
         take.setEnabled(n > 0);
+    }
+
+    /** Nur bei Aenderung anfassen, sonst meldet Android die Leiste alle 0,7 Sekunden als neu (Vorlese-Funktion) */
+    private static boolean set(TextView v, String t) {
+        if (t.contentEquals(v.getText())) return false;
+        v.setText(t);
+        return true;
     }
 
     /** Liste als Datei: selbst holen (mit der Anmeldung dieser Seite) und lesen, statt sie irgendwo abzulegen */

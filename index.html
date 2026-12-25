@@ -866,8 +866,12 @@ async function aboLoad(a,fresh){
     if(!items.length)throw new Error('Keine Proxys in der Liste');
     if(!aboOf(a.id)&&!a.fresh)return null; // inzwischen gelöscht
     aboTake(a,items,res,a.kind==='konto'?'seite':'');
-    a.last=a.tried=Date.now();a.n=items.length;delete a.err;
-  }catch(e){a.tried=Date.now();a.err=errText(e).slice(0,140);res.err=a.err;}
+    a.last=a.tried=Date.now();a.n=items.length;delete a.err;delete a.info;
+  }catch(e){
+    a.tried=Date.now();res.err=errText(e).slice(0,140);
+    if(e.info){a.info=res.err;delete a.err;}
+    else if(!/^(?:Abgebrochen|Es wird gerade|Die Seite ist gerade|Schließe zuerst|Der Proxy-Browser ist)/.test(res.err))a.err=res.err; // gerade beschäftigt ist kein Fehler: später nochmal
+  }
   finally{delete aboBusy[a.id];}
   if(aboOf(a.id)){saveSec('fp-abos',abos);if(res.neu||res.weg||res.ch){persist();syncWatch(false);}later();}
   return res;
@@ -1095,7 +1099,7 @@ function aboCard(a){
   var n=favs.filter(function(f){return f.abo===a.id;}).length,pl=a.kind==='plain',ps=(a.plans||[]).filter(function(p){return !pl||a.opt.off.indexOf(p.id)<0;}),gen=pl&&ps.some(function(p){return p.on&&planGen(p);});
   return '<div class="srow"><b>'+esc(a.name)+'</b><small>'+num(n)+(n===1?' Proxy':' Proxys')+(a.last?' · geladen '+ago(a.last):'')+(pl?'':a.every?' · alle '+a.every+' Std.':' · nur von Hand')+'</small>'+
     ps.map(function(p){return '<small><b style="color:var(--fg)">'+esc(planName(p))+'</b>: '+esc(planInfo(p))+'</small>';}).join('')+
-    (a.err?'<small style="color:var(--bad)">'+(a.last||a.kind!=='konto'?'Letzter Versuch: ':'')+esc(a.err)+'</small>':a.warn?'<small style="color:var(--bad)">'+esc(a.warn)+'</small>':'')+
+    (a.err?'<small style="color:var(--bad)">'+(a.last||a.kind!=='konto'?'Letzter Versuch: ':'')+esc(a.err)+'</small>':a.warn?'<small style="color:var(--bad)">'+esc(a.warn)+'</small>':a.info?'<small>'+esc(a.info)+'.</small>':'')+
     '<div class="row">'+(a.kind==='konto'?'<button class="btn sm'+(a.err?' pri':'')+'" data-act="kontoopen" data-k="'+a.id+'">'+ic('globe')+(a.login?'Anmelden':'Seite öffnen')+'</button>':'')+(a.kind==='konto'&&!(a.src||[]).length?'':'<button class="btn sm" data-act="aboload" data-g="'+(gen?'neu':'')+'" data-k="'+a.id+'">'+ic('redo')+(gen?'Neue holen':'Jetzt laden')+'</button>')+'<button class="btn sm" data-act="'+(pl?'plainedit':a.kind==='konto'?'kontoedit':'aboedit')+'" data-k="'+a.id+'">'+ic('edit')+'Ändern</button><button class="btn sm" data-act="abodel" data-k="'+a.id+'" aria-label="Anbieter entfernen">'+ic('trash')+'</button></div>'+
     (gen?'<small>„Neue holen“ tauscht die Proxys gegen frische mit anderen IPs.</small>':'')+'</div>';
 }
@@ -1127,8 +1131,12 @@ async function kontoLoad(a){
   if(!a.src||!a.src.length)throw new Error('Noch nichts übernommen. Öffne die Seite und melde dich an');
   var r=await P.siteLoad({id:a.id,urls:a.src}),l=kontoClean(r.items,a);
   a.login=!l.length&&r.login?1:0;
-  if(!l.length)throw new Error(r.login?'Bitte neu anmelden':l.zu?'Die Passwörter sind auf der Seite verdeckt':'Auf der Seite standen gerade keine Proxys');
-  return l;
+  if(l.length){a.auto=1;a.leer=0;return l;}
+  if(r.login)throw new Error('Bitte neu anmelden');
+  if(!a.auto&&(a.leer=(a.leer||0)+1)>1){ // noch nie von selbst geklappt: Seite zeigt die Proxys wohl erst nach einem Klick
+    a.every=0;var e=new Error('Diese Seite zeigt deine Proxys erst nach einem Klick oder verdeckt. Öffne sie, wenn du neue brauchst');e.info=1;throw e;
+  }
+  throw new Error(l.zu?'Die Passwörter sind auf der Seite verdeckt':'Auf der Seite standen gerade keine Proxys');
 }
 function siteUrl(v){v=String(v||'').trim();if(v&&!/^https?:\/\//i.test(v))v='https://'+v;try{var u=new URL(v);return /\./.test(u.hostname)||u.hostname==='localhost'?u.href:'';}catch(e){return '';}}
 function siteName(u){var h=new URL(u).hostname.replace(/^www\./,'');if(/^[\d.]+$/.test(h))return h;var p=h.split('.');return p.slice(p.length>2&&/^(?:co|com|net|org)$/.test(p[p.length-2])?-3:-2).join('.').slice(0,30);}
@@ -1154,7 +1162,7 @@ async function kontoOpen(a){
   if(!neu&&aboOf(a.id)!==a)return; // inzwischen geändert
   if(l.length){
     aboTake(a,l,res,'dazu');a.src=kontoSrc(l).concat(a.src||[]).filter(function(u,i,q){return q.indexOf(u)===i;}).slice(0,5);
-    a.last=a.tried=Date.now();a.n=l.length;delete a.err;a.login=0;
+    a.last=a.tried=Date.now();a.n=l.length;delete a.err;delete a.info;a.leer=0;a.login=0;
   }else if(!a.last)a.err='Noch nichts übernommen';
   delete a.fresh;if(neu)abos.push(a);
   saveSec('fp-abos',abos);persist();syncWatch(false);
@@ -1179,7 +1187,7 @@ function kontoSave(){
   if(!n||n==='Gesammelt')n=siteName(u);
   favs.forEach(function(f){if(f.abo===a.id&&f.grp===a.name)f.grp=n;});if(favG===a.name)favG=n;
   if(a.url!==u&&siteName(a.url)!==siteName(u))a.src=[];
-  a.name=n;a.url=u;a.every=koF.every;a.type=koF.type;a.test=$('#kTest').checked;a.user=$('#kUser').value.trim();a.pass=a.user?$('#kPass').value:'';
+  a.name=n;a.url=u;if(a.every!==koF.every){a.leer=0;delete a.info;}a.every=koF.every;a.type=koF.type;a.test=$('#kTest').checked;a.user=$('#kUser').value.trim();a.pass=a.user?$('#kPass').value:'';
   if(a.user)favs.forEach(function(f){if(f.abo===a.id&&!f.user){f.user=a.user;f.pass=a.pass;f.st='wait';f.r=null;if(a.test)aboNew.push(keyOf(f));}});
   saveSec('fp-abos',abos);persist();syncWatch(false);closeSheet();render();toast('Gespeichert.');aboTest();
 }
