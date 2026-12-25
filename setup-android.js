@@ -74,6 +74,8 @@ if (!xml.includes('android.intent.action.SEND')) {
   xml = xml.slice(0, i) + filters + '        ' + xml.slice(i);
   console.log('Teilen-Ziel eingetragen');
 }
+// Anmeldungen bei Anbietern gehoeren nicht in die Google-Sicherung. Fuers neue Handy gibt es die eigene Sicherung in der App
+xml = /android:allowBackup="[^"]*"/.test(xml) ? xml.replace(/android:allowBackup="[^"]*"/, 'android:allowBackup="false"') : xml.replace('<application', '<application\n        android:allowBackup="false"');
 if (!xml.includes('usesCleartextTraffic')) xml = xml.replace('<application', '<application\n        android:usesCleartextTraffic="true"');
 if (!xml.includes('requestLegacyExternalStorage')) xml = xml.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"');
 fs.writeFileSync(manifest, xml);
