@@ -66,6 +66,7 @@ jobs:
           body_path: notes.md
           files: FoxProxy.apk
       - name: Datei für die Update-Suche ans Release hängen
+        continue-on-error: true # fehlt sie, fragt die App die Schnittstelle von GitHub
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -110,6 +111,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           files: windows/dist/FoxProxy-Setup.exe
       - name: Datei für die Update-Suche ans Release hängen
+        continue-on-error: true # fehlt sie, fragt die App die Schnittstelle von GitHub
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
