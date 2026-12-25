@@ -1,0 +1,2 @@
+Der neue, geheime Schlüssel ist seit Version 13 aktiv. Liegt diese Datei im Repo, bricht der Bau ohne das Secret FOX_SIGN ab,
+denn ein Update nur mit dem alten Schlüssel nimmt kein Handy ab Android 9 mehr an.
