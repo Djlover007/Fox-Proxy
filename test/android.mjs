@@ -29,7 +29,7 @@ async function tapSel(q) {
 let tapN = 0; const key = k => sh('input keyevent ' + k);
 // ---- In die App hineinsehen (WebView-Entwicklerzugang der Test-APK) ----
 class Page {
-  constructor(ws, t) { this.ws = ws; this.t = t; this.n = 0; this.w = new Map(); ws.on('message', m => { const j = JSON.parse(m); const f = this.w.get(j.id); if (f) { this.w.delete(j.id); f(j); } }); ws.on('close', () => { for (const f of this.w.values()) f({ error: { message: 'Verbindung zu' } }); this.w.clear(); }); ws.on('error', () => {}); }
+  constructor(ws, t) { this.ws = ws; this.t = t; this.n = 0; this.w = new Map(); this.netzfehler = []; ws.on('message', m => { const j = JSON.parse(m); if (j.method === 'Network.loadingFailed') this.netzfehler.push(j.params.errorText + (j.params.blockedReason ? ' ' + j.params.blockedReason : '') + (j.params.corsErrorStatus ? ' ' + JSON.stringify(j.params.corsErrorStatus) : '')); const f = this.w.get(j.id); if (f) { this.w.delete(j.id); f(j); } }); ws.on('close', () => { for (const f of this.w.values()) f({ error: { message: 'Verbindung zu' } }); this.w.clear(); }); ws.on('error', () => {}); }
   cmd(method, params, ms = 60000) { if (this.ws.readyState !== 1) return Promise.reject(new Error('Verbindung zu')); return new Promise((ok, no) => { const id = ++this.n, t = setTimeout(() => { this.w.delete(id); no(new Error('Zeit: ' + method)); }, ms); this.w.set(id, j => { clearTimeout(t); j.error ? no(new Error(j.error.message)) : ok(j.result); }); try { this.ws.send(JSON.stringify({ id, method, params: params || {} })); } catch (e) { no(e); } }); }
   async ev(expression, ms) { if (API < 28) expression = `Promise.resolve((0,eval)(${JSON.stringify(expression)}))`; /* alte WebView wartet nur auf echte Promises */ const r = await this.cmd('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, ms); if (r.exceptionDetails) { const x = r.exceptionDetails.exception || {}; throw new Error((x.description || (x.value && (x.value.message || JSON.stringify(x.value))) || r.exceptionDetails.text || '?').slice(0, 400)); } return r.result.value; }
   close() { try { this.ws.close(); } catch (e) {} }
@@ -101,6 +101,14 @@ if (want('signatur')) await step('Schluesselwechsel', async () => {
   r = await update('rot2.apk', 802); T('Naechstes normales Update mit dem neuen Schluessel', r === 'ok' && await app.ev(daten) === vor, [r, code()]); shot('sig-ende');
   if (!NEUN) say('  Vor Android 9 zaehlt nur der alte Schluessel, ein gefaelschtes Update ginge dort weiter: ' + inst('falsch.apk').slice(-160)); sh('pm uninstall ' + PKG);
   if (API === 28) { inst('alt11.apk'); await start(); await app.ev('set.autoUpd=false;saveSet();1'); r = await update('rot.apk', 801); T('Android 9: Version 11 nimmt den neuen Schluessel auch direkt', r === 'ok', r); sh('pm uninstall ' + PKG); }
+});
+if (want('diagnose')) await step('Warum erreicht die WebView GitHub manchmal nicht?', async () => {
+  T('Release 13 installiert', /Success/.test(inst('vor.apk'))); await start(); await app.cmd('Network.enable');
+  const lage = async n => { say('  -- ' + n); say('  onLine ' + await app.ev("navigator.onLine+' '+JSON.stringify(navigator.connection?{type:navigator.connection.type,eff:navigator.connection.effectiveType,rtt:navigator.connection.rtt}:null)"));
+    for (const u of ['https://api.github.com/repos/Djlover007/Fox-Proxy/releases/latest?x' + Date.now(), 'https://github.com/robots.txt', 'https://www.cloudflare.com/cdn-cgi/trace', 'https://1.1.1.1/cdn-cgi/trace']) { app.netzfehler.length = 0; const t = Date.now(), x = await app.ev(`fetch('${u}',${/api/.test(u) ? '{}' : "{mode:'no-cors'}"}).then(r=>r.status+' '+r.type,e=>String(e))`).catch(e => e.message); await sleep(200); say('  ' + u.slice(0, 60) + ' -> ' + x + ' ' + (Date.now() - t) + ' ms ' + app.netzfehler.join(' ; ')); } 
+    say('  nativ: ' + await app.ev("Capacitor.Plugins.Proxy.fetchText({url:'https://api.github.com/repos/Djlover007/Fox-Proxy/releases/latest'}).then(x=>'ok '+x.text.length,e=>e.message)")); };
+  await lage('gleich nach dem Start'); say(sh("dumpsys connectivity | grep -E 'Active default network|NetworkAgentInfo\\{' | cut -c1-420 | head -8")); say(sh('ip -o addr | cut -c1-160; ip route; ip -6 route | head -5; getprop | grep -i dns')); await sleep(20000); await lage('20 Sekunden spaeter');
+  sh('am force-stop ' + PKG); await start(); await app.cmd('Network.enable'); await lage('App neu gestartet'); say(sh("logcat -d | grep -i -E 'chromium|cr_|netd|DnsResolver' | tail -25 | cut -c1-260")); sh('pm uninstall ' + PKG);
 });
 if (want('suche')) await step('Update-Suche', async () => {
   await G.start(); T('Test-APK installiert', /Success/.test(inst('neu.apk'))); await start(); await sleep(4000);

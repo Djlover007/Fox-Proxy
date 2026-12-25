@@ -89,7 +89,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur suche]') && '[{"name":"g23","api":23,"art":"google_apis","nur":"suche"},{"name":"g24","api":24,"art":"google_apis","nur":"suche"},{"name":"g25","api":25,"art":"google_apis","nur":"suche"},{"name":"a27","api":27,"nur":"suche"},{"name":"a28","api":28,"nur":"suche"},{"name":"c30","api":30,"nur":"suche"},{"name":"a34","api":34,"nur":"suche"},{"name":"c35","api":35,"art":"google_apis","nur":"suche"}]' ||
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur diagnose]') && '[{"name":"a34","api":34,"nur":"diagnose"},{"name":"b34","api":34,"nur":"diagnose"},{"name":"c34","api":34,"nur":"diagnose"},{"name":"d34","api":34,"nur":"diagnose"},{"name":"e34","api":34,"nur":"diagnose"},{"name":"f34","api":34,"nur":"diagnose"},{"name":"a28","api":28,"nur":"diagnose"},{"name":"b28","api":28,"nur":"diagnose"},{"name":"c28","api":28,"nur":"diagnose"}]' ||
+          contains(github.event.head_commit.message, '[nur suche]') && '[{"name":"g23","api":23,"art":"google_apis","nur":"suche"},{"name":"g24","api":24,"art":"google_apis","nur":"suche"},{"name":"g25","api":25,"art":"google_apis","nur":"suche"},{"name":"a27","api":27,"nur":"suche"},{"name":"a28","api":28,"nur":"suche"},{"name":"c30","api":30,"nur":"suche"},{"name":"a34","api":34,"nur":"suche"},{"name":"c35","api":35,"art":"google_apis","nur":"suche"}]' ||
           contains(github.event.head_commit.message, '[nur wechsel]') && '[{"name":"a27","api":27,"nur":"wechsel"},{"name":"a28","api":28,"nur":"wechsel"},{"name":"c30","api":30,"nur":"wechsel"},{"name":"a34","api":34,"nur":"wechsel"},{"name":"c35","api":35,"art":"google_apis","nur":"wechsel"}]' ||
           contains(github.event.head_commit.message, '[nur signatur]') && '[{"name":"a27","api":27,"nur":"signatur"},{"name":"a28","api":28,"nur":"signatur"},{"name":"a34","api":34,"nur":"signatur"},{"name":"c35","api":35,"art":"google_apis","nur":"signatur"}]' ||
           contains(github.event.head_commit.message, '[nur anbieter]') && '[{"name":"a34","api":34,"nur":"konto"},{"name":"a28","api":28,"nur":"konto"},{"name":"c30","api":30,"nur":"konto"},{"name":"c35","api":35,"art":"google_apis","nur":"konto"}]' ||
@@ -139,7 +140,7 @@ jobs:
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-ergebnis-${{ matrix.name }}
 
   windows:
-    if: "!contains(github.event.head_commit.message, '[nur android]') && !contains(github.event.head_commit.message, '[nur anbieter]') && !contains(github.event.head_commit.message, '[nur signatur]') && !contains(github.event.head_commit.message, '[nur wechsel]') && !contains(github.event.head_commit.message, '[nur echt]')"
+    if: "!contains(github.event.head_commit.message, '[nur android]') && !contains(github.event.head_commit.message, '[nur anbieter]') && !contains(github.event.head_commit.message, '[nur signatur]') && !contains(github.event.head_commit.message, '[nur wechsel]') && !contains(github.event.head_commit.message, '[nur diagnose]') && !contains(github.event.head_commit.message, '[nur echt]')"
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
