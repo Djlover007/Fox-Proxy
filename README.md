@@ -31,6 +31,14 @@ APK und Windows-Installer baut GitHub Actions bei jedem Push auf `main`, sie lie
 | `ProxyWorker.java`, `windows/watcher.js` | Wächter für gemerkte Proxys |
 | `TestService.java` | Android-Dienst mit Fortschritt in der Mitteilung |
 | `windows/watchdog.js`, `windows/sysproxy.js` | Windows-Proxy setzen und nach einem Absturz zurückstellen |
+| `UpdatePlugin.java` | Update in der App, prüft vorher Version und Signatur |
+| `signing/fox-sign.sh` | Signiert die APK mit dem geheimen Schlüssel |
+
+## Signatur der APK
+
+Der erste Signierschlüssel (`fox-debug.keystore.b64`) liegt offen im Repo. Deshalb bekommt die APK zusätzlich einen geheimen Schlüssel, der nur als GitHub-Secret `FOX_SIGN` hinterlegt ist. Der alte beglaubigt den neuen, darum klappt das Update ohne Neuinstallation. Danach nimmt Android ab Version 9 nur noch Updates mit dem geheimen Schlüssel an, für ältere Handys gilt weiter der alte. Der Weg geht über Version 12: Erst sie versteht den Wechsel.
+
+Solange das Secret fehlt, bleibt die APK beim alten Schlüssel und es läuft nur ein Probelauf. Der Fingerabdruck des neuen Zertifikats steht in `signing/fingerabdruck.txt`, damit nicht aus Versehen der Schlüssel einer anderen App benutzt wird. Schlüssel gehören nie ins Repo.
 
 ## Testen
 
