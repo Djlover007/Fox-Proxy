@@ -1,0 +1,73 @@
+Android 14 API 34 WebView 113.0.5672.136
+
+== Warum erreicht die WebView GitHub manchmal nicht?
+ok    Release 13 installiert
+  -- gleich nach dem Start
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 827 ms 
+  https://github.com/robots.txt -> 0 opaque 795 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 750 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 760 ms 
+  nativ: ok 5576
+Active default network: 101
+  NetworkAgentInfo{network{100}  handle{432902426637}  ni{MOBILE[HSPA] CONNECTED extra: epc.tmobile.com} created=2026-12-25T10:34:00.772Z Score(Policies : EVER_EVALUATED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 29278 lingering firstValidated 29798 lastValidated 29798  lp{{InterfaceName: eth0 LinkAddresses: [ 10.0.2.15/24 ] DnsAddresses: [ /10.0.2.3 ] Domains: null MTU: 1500 TcpBufferSizes: 2097152,62
+  NetworkAgentInfo{network{101}  handle{437197393933}  ni{WIFI CONNECTED extra: } created=2026-12-25T10:34:02.772Z Score(Policies : TRANSPORT_PRIMARY&EVER_EVALUATED&IS_UNMETERED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 32587 firstValidated 33744 lastValidated 33744  lp{{InterfaceName: wlan0 LinkAddresses: [ fe80::b5d6:5db5:2b64:f75d/64,fec0::cfd5:b887:7667:9671/64,fec0::beb6:2f57:e384:202f/64,10.0.2.
+
+1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
+1: lo    inet6 ::1/128 scope host \       valid_lft forever preferred_lft forever
+2: dummy0    inet6 fe80::e803:72ff:fe0e:95e0/64 scope link \       valid_lft forever preferred_lft forever
+15: eth0    inet 10.0.2.15/8 brd 10.255.255.255 scope global eth0\       valid_lft forever preferred_lft forever
+15: eth0    inet6 fec0::5054:ff:fe12:3456/64 scope site dynamic mngtmpaddr \       valid_lft 86375sec preferred_lft 14375sec
+15: eth0    inet6 fe80::5054:ff:fe12:3456/64 scope link \       valid_lft forever preferred_lft forever
+16: wlan0    inet 10.0.2.16/24 brd 10.0.2.255 scope global wlan0\       valid_lft forever preferred_lft forever
+16: wlan0    inet6 fec0::beb6:2f57:e384:202f/64 scope site temporary dynamic \       valid_lft 86377sec preferred_lft 14377sec
+16: wlan0    inet6 fec0::cfd5:b887:7667:9671/64 scope site dynamic mngtmpaddr stable-privacy \       valid_lft 86377sec preferred_lft 14377sec
+16: wlan0    inet6 fe80::b5d6:5db5:2b64:f75d/64 scope link stable-privacy \       valid_lft forever preferred_lft forever
+10.0.0.0/8 dev eth0 proto kernel scope link src 10.0.2.15 
+10.0.2.0/24 dev wlan0 proto kernel scope link src 10.0.2.16 
+[init.svc.mdnsd]: [running]
+
+  -- 20 Sekunden spaeter
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 303 ms 
+  https://github.com/robots.txt -> 0 opaque 209 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 215 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 215 ms 
+  nativ: ok 5576
+  -- App neu gestartet
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 907 ms 
+  https://github.com/robots.txt -> 0 opaque 206 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 751 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 763 ms 
+  nativ: ok 5576
+12-25 10:33:53.298   516   588 V SystemServerTimingAsync: InitThreadPoolExec:Update app-ops uidState in case package org.chromium.webview_shell changed took to complete: 0ms
+12-25 10:33:53.447   336   370 I netd    : tetherGetStats() -> {[]} <0.40ms>
+12-25 10:33:53.459   336   370 I netd    : registerUnsolicitedEventListener(interface:0x7ea67d61e7a0) <0.01ms>
+12-25 10:33:53.460   336   370 I netd    : bandwidthSetGlobalAlert(2097152) <0.42ms>
+12-25 10:33:54.225   336   370 I netd    : firewallSetFirewallType(1) <0.00ms>
+12-25 10:33:54.252   336   370 I netd    : registerUnsolicitedEventListener(<interface>) <0.29ms>
+12-25 10:33:54.264   336   370 I netd    : networkSetPermissionForUser(1, [1002, 10094, 10116, 20094, 20116]) <0.00ms>
+12-25 10:33:54.266   336   370 I netd    : networkSetPermissionForUser(2, [1000, 1001, 1073, 2000, 10064, 10080, 10083, 10096, 10097, 10098, 10104, 10109, 20064, 20080, 20083, 20096, 20097, 20098, 20104, 20109]) <0.00ms>
+12-25 10:33:54.266   954   954 V WebViewLibraryLoader: RelroFileCreator (64bit = true), package: com.android.webview library: libwebviewchromium.so
+12-25 10:33:54.279   336   370 I netd    : tetherGetStats() -> {[]} <0.50ms>
+12-25 10:33:54.298   336   370 I netd    : tetherGetStats() -> {[]} <0.34ms>
+12-25 10:33:54.442   336   370 I netd    : tetherGetStats() -> {[]} <0.34ms>
+12-25 10:33:54.466   336   370 I netd    : tetherGetStats() -> {[]} <0.34ms>
+12-25 10:33:54.490   336   370 I netd    : tetherGetStats() -> {[]} <0.35ms>
+12-25 10:33:54.518   336   370 I netd    : tetherGetStats() -> {[]} <0.32ms>
+12-25 10:33:54.561   336   370 I netd    : tetherGetStats() -> {[]} <0.34ms>
+12-25 10:33:54.569   336   370 I netd    : registerUnsolicitedEventListener(interface:0x7ea67d61ec70) <0.01ms>
+12-25 10:33:54.576   839   998 I RoleControllerServiceImpl: Adding package as default/fallback role holder, package: org.chromium.webview_shell, role: android.app.role.BROWSER
+12-25 10:33:54.587   516   516 V StorageManagerService: Package org.chromium.webview_shell does not have legacy storage
+12-25 10:33:54.590   336   370 I netd    : tetherGetStats() -> {[]} <0.30ms>
+12-25 10:33:54.629   336   370 I netd    : registerUnsolicitedEventListener(interface:0x7ea67d61ee80) <0.01ms>
+12-25 10:33:55.236   336   370 I netd    : interfaceGetCfg(wlan0) -> {InterfaceConfigurationParcel{ifName: wlan0, hwAddr: 02:15:b2:00:00:00, ipv4Addr: 0.0.0.0, prefixLength: 0, flags: [up, broadcast, multicast]}} <0.11ms>
+12-25 10:33:55.276   336   370 I netd    : interfaceSetEnableIPv6(wlan0, false) <0.13ms>
+12-25 10:33:55.277   336   370 I netd    : interfaceClearAddrs(wlan0) <0.09ms>
+12-25 10:33:55.294   336   370 I netd    : tetherGetStats() -> {[]} <0.34ms>
+
+  (38 s)
+ok    Neue Version installiert
+
+alles ok
