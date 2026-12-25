@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -32,6 +33,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.webkit.CookieManagerCompat;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.WebViewCompat;
@@ -53,7 +55,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -114,15 +118,26 @@ class SiteBrowser {
     }
 
     /** WebView ohne Start-Skript: so frueh wie moeglich nachreichen */
-    private void early(WebView wv) {
+    private void early(WebView wv, Set<String> seen) {
         String u = wv.getUrl();
+        if (u != null && u.startsWith("http") && seen.size() < 40) seen.add(u);
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) && u != null && u.startsWith("http")) try { wv.evaluateJavascript(code(), null); } catch (IOException ignored) {}
     }
 
-    private static void close(WebView wv) {
+    /** Ohne „angemeldet bleiben“ waere die Anmeldung nach dem Beenden der App weg: Sitzungs-Cookies 30 Tage behalten */
+    private static void keepLogin(WebView wv, Set<String> seen) {
+        CookieManager cm = cookies(wv);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) for (String u : seen) for (String c : CookieManagerCompat.getCookieInfo(cm, u)) {
+            String l = c.toLowerCase(Locale.ROOT);
+            if (!l.contains("expires=") && !l.contains("max-age=")) cm.setCookie(u, c + "; Max-Age=2592000");
+        }
+        cm.flush();
+    }
+
+    private static void close(WebView wv, Set<String> seen) {
         try {
             wv.stopLoading();
-            cookies(wv).flush();
+            keepLogin(wv, seen);
             ViewGroup p = (ViewGroup) wv.getParent();
             if (p != null) p.removeView(wv);
         } catch (Throwable ignored) {}
@@ -152,6 +167,7 @@ class SiteBrowser {
 
     private static class State {
         final LinkedHashMap<String, JSONObject> found = new LinkedHashMap<>();
+        final Set<String> seen = new LinkedHashSet<>(); // besuchte Seiten, fuer die Cookies
         String url = "";
         int rev = -1, n;
         boolean login, ready;
@@ -269,7 +285,7 @@ class SiteBrowser {
             }
 
             @Override
-            public void onPageStarted(WebView view, String u, android.graphics.Bitmap f) { early(view); if (!url.hasFocus()) url.setText(u); }
+            public void onPageStarted(WebView view, String u, android.graphics.Bitmap f) { early(view, st.seen); if (!url.hasFocus()) url.setText(u); }
 
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail g) { d.dismiss(); return true; }
@@ -307,7 +323,7 @@ class SiteBrowser {
             }
         };
         take.setOnClickListener(v -> {
-            if (st.found.isEmpty() || done[0]) return;
+            if (st.found.size() == st.masked() || done[0]) return;
             done[0] = true;
             call.resolve(st.result());
             d.dismiss();
@@ -315,7 +331,7 @@ class SiteBrowser {
         d.setOnDismissListener(di -> {
             h.removeCallbacks(poll);
             dialog = null;
-            close(wv);
+            close(wv, st.seen);
             if (done[0]) return;
             done[0] = true;
             JSObject o = new JSObject(); // geschlossen, ohne etwas zu uebernehmen
@@ -332,6 +348,7 @@ class SiteBrowser {
         d.setContentView(root);
         Window w = d.getWindow();
         if (w != null) {
+            bars(w);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); // Tastatur verdeckt weder Passwortfeld noch Knopf
         }
@@ -342,17 +359,17 @@ class SiteBrowser {
     }
 
     private void show(State st, TextView msg, TextView take, GradientDrawable shape) {
-        int n = st.found.size(), mask = st.masked();
+        int n = st.found.size(), mask = st.masked(), gut = n - mask;
         String host = String.valueOf(Uri.parse(st.url).getHost());
         set(msg, n > 0 ? (mask > 0 ? (mask == 1 ? "Bei einem" : "Bei " + mask) + " ist das Passwort verdeckt. Zeig es auf der Seite an oder kopiere es dort, dann erkennt Fox Proxy es."
                 : "Gefunden! Hast du mehrere Listen oder Seiten? Öffne sie nacheinander, Fox Proxy sammelt mit.")
                 : host.startsWith("accounts.google.") ? "Google lässt die Anmeldung in Apps oft nicht zu. Nimm dann E-Mail und Passwort. Über „Passwort vergessen“ beim Anbieter bekommst du eins."
                 : st.login ? "Melde dich an und öffne dann die Seite mit deinen Proxys. Fox Proxy merkt sich nur die Anmeldung, nicht dein Passwort."
                 : "Auf dieser Seite sind noch keine Proxys. Öffne die Seite mit deiner Proxy-Liste.");
-        if (!set(take, n > 0 ? (n == 1 ? "1 Proxy" : n + " Proxys") + " übernehmen" : "Noch keine Proxys")) return;
-        take.setTextColor(n > 0 ? Color.WHITE : Color.parseColor("#6F685F"));
-        shape.setColor(n > 0 ? ORANGE : GREY);
-        take.setEnabled(n > 0);
+        if (!set(take, gut > 0 ? (gut == 1 ? "1 Proxy" : gut + " Proxys") + " übernehmen" : n > 0 ? "Passwort fehlt noch" : "Noch keine Proxys")) return;
+        take.setTextColor(gut > 0 ? Color.WHITE : Color.parseColor("#6F685F"));
+        shape.setColor(gut > 0 ? ORANGE : GREY);
+        take.setEnabled(gut > 0);
     }
 
     /** Nur bei Aenderung anfassen, sonst meldet Android die Leiste alle 0,7 Sekunden als neu (Vorlese-Funktion) */
@@ -424,7 +441,7 @@ class SiteBrowser {
                 }
 
                 @Override
-                public void onPageStarted(WebView view, String u, android.graphics.Bitmap f) { early(view); }
+                public void onPageStarted(WebView view, String u, android.graphics.Bitmap f) { early(view, st.seen); }
 
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError e) { if (req.isForMainFrame()) err = "Seite nicht erreichbar"; }
@@ -478,7 +495,7 @@ class SiteBrowser {
             quiet = null;
             if (st.found.isEmpty() && !err.isEmpty()) call.reject(err);
             else call.resolve(st.result());
-            close(wv);
+            close(wv, st.seen);
         }
     }
 
@@ -497,6 +514,14 @@ class SiteBrowser {
     }
 
     // ------------------------------------------------------------
+
+    /** Heller Kopf mit dunklen Zeichen: sonst sind Uhr und Akku weiss auf weiss */
+    static void bars(Window w) {
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        if (Build.VERSION.SDK_INT < 23) { w.setStatusBarColor(Color.parseColor("#111114")); return; }
+        w.setStatusBarColor(Color.parseColor("#F7F5F2"));
+        w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+    }
 
     private int dp(int v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, act.getResources().getDisplayMetrics())); }
 

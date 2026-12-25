@@ -426,7 +426,10 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
         root.addView(prog, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
         root.addView(wv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         d.setContentView(root);
-        if (d.getWindow() != null) d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        if (d.getWindow() != null) {
+            SiteBrowser.bars(d.getWindow());
+            d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
         browser = d;
         d.show();
         wv.loadUrl(start);

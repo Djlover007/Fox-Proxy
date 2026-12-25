@@ -72,7 +72,7 @@ async function siteOpen(a) {
       rev = o.rev; last = o; add(found, o);
       bw.webContents.send('anb:stand', { n: found.size, mask: [...found.values()].filter(x => x.mask).length, login: o.login, url: o.url });
     }, 600);
-    bw.webContents.ipc.on('anb:take', () => { if (found.size) { fin([...found.values()]); bw.destroy(); } });
+    bw.webContents.ipc.on('anb:take', () => { if ([...found.values()].some(x => !x.mask)) { fin([...found.values()]); bw.destroy(); } });
     bw.on('closed', () => fin([]));
     bw.loadFile(path.join(__dirname, 'browser.html'), { search: new URLSearchParams({ part: PART(id), url, anb: String(a.name || 'Anbieter').slice(0, 40) }).toString() });
   });

@@ -60,7 +60,7 @@ if(q.get('anb')&&window.foxLeiste){
   document.getElementById('take').hidden=false;var msg=document.getElementById('msg'),btn=document.getElementById('go');
   btn.onclick=function(){btn.disabled=true;foxLeiste.take();};
   foxLeiste.on(function(d){
-    btn.disabled=!d.n;btn.textContent=d.n?(d.n===1?'1 Proxy':d.n.toLocaleString('de-DE')+' Proxys')+' übernehmen':'Noch keine Proxys';
+    var gut=d.n-d.mask;btn.disabled=!gut;btn.textContent=gut?(gut===1?'1 Proxy':gut.toLocaleString('de-DE')+' Proxys')+' übernehmen':d.n?'Passwort fehlt noch':'Noch keine Proxys';
     msg.textContent=d.n?(d.mask?(d.mask===1?'Bei einem':'Bei '+d.mask)+' ist das Passwort verdeckt. Zeig es auf der Seite an oder kopiere es dort, dann erkennt Fox Proxy es.':'Gefunden! Hast du mehrere Listen oder Seiten? Öffne sie nacheinander, Fox Proxy sammelt mit.')
       :/^https:\/\/accounts\.google\./.test(d.url)?'Google lässt die Anmeldung in Apps oft nicht zu. Nimm dann E-Mail und Passwort. Über „Passwort vergessen“ beim Anbieter bekommst du eins.'
       :d.login?'Melde dich an und öffne dann die Seite mit deinen Proxys. Fox Proxy merkt sich nur die Anmeldung, nicht dein Passwort.':'Auf dieser Seite sind noch keine Proxys. Öffne die Seite mit deiner Proxy-Liste.';
