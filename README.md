@@ -32,6 +32,7 @@ APK und Windows-Installer baut GitHub Actions bei jedem Push auf `main`, sie lie
 | `TestService.java` | Android-Dienst mit Fortschritt in der Mitteilung |
 | `windows/watchdog.js`, `windows/sysproxy.js` | Windows-Proxy setzen und nach einem Absturz zurückstellen |
 | `UpdatePlugin.java` | Update in der App, prüft vorher Version und Signatur |
+| `update-info.js` | Schreibt `update-android.json` und `update-windows.json` ans Release. Daraus erfährt die App von einer neuen Version, auch wenn die Schnittstelle von GitHub ihr Limit von 60 Abfragen pro Stunde und Internet-Adresse erreicht hat (z. B. mit VPN) |
 | `signing/fox-sign.sh` | Signiert die APK mit dem geheimen Schlüssel |
 
 ## Signatur der APK
@@ -44,4 +45,4 @@ Fehlt das Secret, bricht der Bau ab (`signing/aktiv`), denn ein Update nur mit d
 
 ## Testen
 
-`node test/kern.js` prüft die Windows-Technik gegen eine kleine Testwelt (`test/welt.js`), `node test/kern.js java` dieselben Fälle mit der Android-Technik, `node test/finder.js` das Erkennen von Listen, `node test/seiten.js` das Lesen von Webseiten in Chrome. `node test/desktop.js`, `node test/plain.js` (nachgebaute Schnittstelle von Plain Proxies) und `node test/konto.js` (Muster-Seite mit Anmeldung) bedienen die Windows-App. Ein Push auf den Zweig `test` startet alles auf echtem Windows und auf Android-Emulatoren, ohne ein Release zu veröffentlichen.
+`node test/kern.js` prüft die Windows-Technik gegen eine kleine Testwelt (`test/welt.js`), `node test/kern.js java` dieselben Fälle mit der Android-Technik, `node test/finder.js` das Erkennen von Listen, `node test/seiten.js` das Lesen von Webseiten in Chrome. `node test/desktop.js`, `node test/plain.js` (nachgebaute Schnittstelle von Plain Proxies) `node test/konto.js` (Muster-Seite mit Anmeldung) und `node test/update.js` (Update-Suche gegen ein nachgebautes GitHub) bedienen die Windows-App. Ein Push auf den Zweig `test` startet alles auf echtem Windows und auf Android-Emulatoren, ohne ein Release zu veröffentlichen.

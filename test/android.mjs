@@ -56,7 +56,8 @@ const nur = (process.argv[2] || '').split(',').filter(Boolean), want = n => !nur
 await W.start();
 sh('settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000');
 await sleep(15000); key(3); await sleep(1000);
-say('Android ' + sh('getprop ro.build.version.release').trim() + ' API ' + API + ' WebView ' + ['com.google.android.webview', 'com.android.webview'].map(p => (/versionName=(\S+)/.exec(sh('dumpsys package ' + p)) || [])[1]).filter(Boolean)[0]);
+const WV = ['com.google.android.webview', 'com.android.webview', 'com.android.chrome'].map(p => (/versionName=(\S+)/.exec(sh('dumpsys package ' + p)) || [])[1]).filter(Boolean)[0]; say('Android ' + sh('getprop ro.build.version.release').trim() + ' API ' + API + ' WebView ' + WV);
+if (parseInt(WV) < 60) { say('  Diese WebView ist fuer die App zu alt (Capacitor braucht 60), kein Test moeglich'); process.exit(0); }
 
 if (want('update')) await step('Update von Version 9', async () => {
   await A.start(H); const an = `PLAIN.api='${A.base()}/api/user';`;
@@ -104,7 +105,7 @@ if (want('signatur')) await step('Schluesselwechsel', async () => {
 if (want('suche')) await step('Update-Suche', async () => {
   await G.start(); T('Test-APK installiert', /Success/.test(inst('neu.apk'))); await start(); await sleep(4000);
   const echt = await app.ev("newest().then(u=>JSON.stringify(u),e=>'FEHLER '+e.message)"); T('Echtes GitHub antwortet', /^\{"ver":\d+,"url":"https:\/\/github\.com\/Djlover007\/Fox-Proxy\/releases\/download\/build-\d+\/FoxProxy\.apk","size":\d{6}/.test(echt), echt);
-  say('  Datei am Release: ' + await app.ev("P.fetchText({url:GH+REPO+'/releases/latest/download/update-android.json'}).then(x=>x.text.replace(/\\s+/g,' ').slice(0,200),e=>e.message)") + '\n  Schnittstelle: ' + await app.ev("fetchT(GA+REPO+'/releases/latest',{cache:'no-store'},12000).then(x=>x.status,e=>e.message)") + '\n  AbortController: ' + await app.ev('typeof AbortController'));
+  say('  Datei am Release: ' + await app.ev("P.fetchText({url:GH+REPO+'/releases/latest/download/update-android.json'}).then(x=>x.text.replace(/\\s+/g,' ').slice(0,200),e=>e.message)") + '\n  Schnittstelle: ' + await app.ev("fetchT(GA+REPO+'/releases/latest?x',{},12000).then(x=>x.status,e=>e.message)") + '\n  AbortController: ' + await app.ev('typeof AbortController'));
   const gh = `GH='http://${H}:8600/gh/';GA='https://${H}:8601/api/';appVer={code:13,name:'1.13'};`, zeit = () => app.ev("Number(localStorage.getItem('fp-upd-t')||0)");
   const suche = async (o, was = 'true') => { G.reset(o); await app.ev(gh + "closeSheet();upd=null;$('#toast').classList.remove('on');1"); const t = Date.now(); await app.ev(`checkUpdate(${was}).then(()=>1)`); return { ms: Date.now() - t, sheet: await app.ev("$('#sheet').classList.contains('open')?$('#sheet').innerText.replace(/\\s+/g,' '):''"), toast: await app.ev("$('#toast').classList.contains('on')?$('#toast').textContent:''"), url: await app.ev("upd?upd.url:''") }; };
   const neu = (x, von) => /Version 900 Installiert: 13/.test(x.sheet) && x.sheet.includes('Neu aus der ' + von) && /\/gh\/Djlover007\/Fox-Proxy\/releases\/download\/build-900\/FoxProxy\.apk$/.test(x.url) && !x.toast;

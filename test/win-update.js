@@ -17,7 +17,7 @@ const oeffne = async () => { const app = await _electron.launch({ executablePath
   let { w, ev } = await oeffne(); T('laeuft als 5', await ev('Capacitor.Plugins.Updater.info().then(i=>i.versionCode)') === 5);
   await ev("set.timeout=7;saveSet();favs=[{type:'socks5',host:'192.0.2.5',port:1080,user:'bob',pass:'geheim',note:'gekauft',st:'wait',r:null}];persist();flushAll().then(()=>1)");
   let neu = await bis(() => ev("!!upd&&offen('[data-act=\"updgo\"]')&&upd.ver"), 30000); T('Update meldet sich beim Start von selbst', neu > 12, await ev('JSON.stringify(upd)'));
-  console.log('  Datei am Release: ' + await ev("P.fetchText({url:GH+REPO+'/releases/latest/download/update-windows.json'}).then(x=>x.text.replace(/\\s+/g,' ').slice(0,300),e=>e.message)") + '\n  Schnittstelle: ' + await ev("fetchT(GA+REPO+'/releases/latest',{cache:'no-store'},12000).then(x=>x.status,e=>e.message)"));
+  console.log('  Datei am Release: ' + await ev("P.fetchText({url:GH+REPO+'/releases/latest/download/update-windows.json'}).then(x=>x.text.replace(/\\s+/g,' ').slice(0,300),e=>e.message)") + '\n  Schnittstelle: ' + await ev("fetchT(GA+REPO+'/releases/latest?x',{},12000).then(x=>x.status,e=>e.message)"));
   if (!neu) { await ev('checkUpdate(true)'); neu = await bis(() => ev("!!upd&&offen('[data-act=\"updgo\"]')&&upd.ver"), 20000); T('Suche von Hand', neu > 12, await ev("$('#toast').textContent")); }
   await w.waitForTimeout(500); await w.screenshot({ path: SHOTS + '/win-update.png' }); const t = Date.now(); await w.click('[data-act="updgo"]');
   await bis(() => build() === neu, 240000, 2000); T('Neueste Version geladen und installiert', build() === neu, [build(), Math.round((Date.now() - t) / 1000) + ' s']);

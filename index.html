@@ -1585,7 +1585,7 @@ function newest(){
     return out(v,GH+REPO+'/releases/download/build-'+v+'/'+j.file,j.size,Array.isArray(j.notes)?j.notes:[]);
   }
   async function api(){
-    var r=await fetchT(GA+REPO+'/releases/latest',{cache:'no-store',headers:{'Accept':'application/vnd.github+json'}},12000);
+    var r=await fetchT(GA+REPO+'/releases/latest?t='+Date.now(),{headers:{'Accept':'application/vnd.github+json'}},12000); // t: nie eine alte Antwort aus dem Zwischenspeicher
     if(!r.ok)throw new Error('GitHub '+r.status);
     var j=await r.json(),m=String(j.tag_name||'').match(/(\d+)\s*$/),v=m?parseInt(m[1],10):0;
     var a=(j.assets||[]).filter(function(x){return ext.test(x.name)&&(x.state||'uploaded')==='uploaded';})[0];
