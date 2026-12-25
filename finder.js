@@ -17,11 +17,12 @@ function isHost(h){return v4(h)||(h.length<254&&DOM.test(h))||v6(h);}
 /* Adressen, die auf Webseiten nur Beispiel oder Heimnetz sind */
 var SAMPLE=/^(?:1\.2\.3\.4|1\.1\.1\.1|1\.0\.0\.1|8\.8\.[48]\.[48]|12\.34\.56\.78|11\.22\.33\.44|123\.45\.67\.89|(\d+)\.\1\.\1\.\1)$/;
 function fake(h){
+  if(SAMPLE.test(h))return true;
   if(F.local)return false;
   if(!v4(h))return /(?:^|\.)(?:example\.(?:com|org|net)|localhost|local|test|invalid)$|^(?:your|my)?-?(?:proxy)?-?(?:host|server|domain)\.(?:com|net)$/i.test(h);
   var a=h.split('.').map(Number);
   return a[0]===0||a[0]===10||a[0]===127||a[0]>223||(a[0]===169&&a[1]===254)||(a[0]===172&&a[1]>15&&a[1]<32)||(a[0]===192&&a[1]===168)||(a[0]===100&&a[1]>63&&a[1]<128)||
-    (a[0]===192&&a[1]===0&&a[2]===2)||(a[0]===198&&a[1]===51&&a[2]===100)||(a[0]===203&&a[1]===0&&a[2]===113)||SAMPLE.test(h);
+    (a[0]===192&&a[1]===0&&a[2]===2)||(a[0]===198&&a[1]===51&&a[2]===100)||(a[0]===203&&a[1]===0&&a[2]===113);
 }
 /* „HTTP“, „SOCKS5“, „HTTP/SOCKS5“ (kann beides: dann findet es der Test heraus) */
 function typ(v){
@@ -43,9 +44,12 @@ function mk(t,h,p,u,w,q){
   if(MASK.test(u))x.user='';
   return x;
 }
+/* „USERNAME:PASSWORD“ aus der Anleitung ist kein Zugang */
+var PH=/^(?:<.*|\{.*|\$\{?\w+\}?|(?:your|my|dein|proxy)?[-_ ]?(?:user(?:[-_ ]?name)?|login|pass(?:word|wort)?|benutzer(?:name)?)(?:[-_].*)?)$/i;
 function dec(s){try{return decodeURIComponent(s);}catch(e){return s;}}
 /* Ein Wort ohne Leerzeichen, das allein ein Proxy ist */
 function one(s){
+  s=s.replace(/^[^\s:\/@]*?((?:https?|socks[45]?[ah]?):\/\/)/i,'$1'); // HTTP_PROXY=http://…
   var m=/^([a-z][a-z0-9]{1,9}):\/\/(.+)$/i.exec(s),sc=m?TYPES[m[1].toLowerCase()]||'':'',b=m?m[2]:s,q;
   if(b.indexOf('@')>0){
     if((q=R_AT.exec(b)))return mk(sc,q[3],q[4],m?dec(q[1]):q[1],m?dec(q[2]):q[2],3);
@@ -139,6 +143,7 @@ F.text=function(text,o){
   o=o||{};var out=[],page=!!o.page,pref=o.prefer||'',ls=String(text||'').split(/\r?\n|\r|\u2028/),cols=null,loose=[],i;
   function put(x,line,at){
     if(!x)return false;
+    if(page&&x.user&&PH.test(x.user)&&(PH.test(x.pass)||x.mask))return false;
     if(page&&(fake(x.host)||(!v4(x.host)&&!x.user&&!x.mask&&!x.exact)))return false; // Adressen mit Namen nur mit Zugangsdaten
     if(!x.type&&line!=null){
       var re=/\b(socks5|socks4|https?)\b(?!:\/\/)/ig,m,best='';
@@ -158,6 +163,9 @@ F.text=function(text,o){
         var y=rec(r,pref,2);if(y){y.exact=1;put(y,r.type||l,0);continue;}
       }
     }
+    // curl -x host:port -U name:passwort
+    var cu=/(?:^|\s)(?:-U|--proxy-user)[\s=]+["']?([^:\s"']+):([^\s"']+)/.exec(l),cx=cu&&/(?:^|\s)(?:-x|--proxy|--socks5(?:-hostname)?)[\s=]+["']?([^\s"']+)/.exec(l),cp=cx&&one(cx[1]);
+    if(cp&&!cp.user){put(mk(/--socks5/.test(l)?'socks5':cp.type,cp.host,cp.port,cu[1],cu[2],3),l,0);continue;}
     // einzelne Wörter: host:port, host:port:user:pass, user:pass@host:port …
     var hits=0,re=/[^\s|]+/g,m,last=null;
     while((m=re.exec(l))){
@@ -193,11 +201,15 @@ F.text=function(text,o){
   return F.merge(out,o.type);
 };
 /* Beschriftete Felder („Host: …“, darunter „Port: …“) und Listen, bei denen jede Zelle in einer eigenen Zeile steht */
+var ONE=/(?:^|[\s,;|]+)((?:host(?:name)?|server|ip(?:[ -]address)?|endpoint|port|user(?:name)?|login|pass(?:word|wort)?|type|protocol|typ|benutzer(?:name)?)\s*[:=](?!\/\/))/ig;
 function fields(ls,pref,put){
   var s=[],i,k;
   for(i=0;i<ls.length&&s.length<40000;i++){
     if(ls[i].indexOf('\t')>=0){var c=ls[i].split('\t');for(k=0;k<c.length;k++)s.push(c[k].trim());}
-    else if((k=ls[i].trim()))s.push(k);
+    else if((k=ls[i].trim())){
+      // „IP: … Port: … Login: …“ in einer Zeile
+      if(k.length<600&&(k.match(ONE)||[]).length>1)k.replace(ONE,'\n$1').split('\n').forEach(function(z){if((z=z.trim().replace(/[,;|]+$/,'')))s.push(z);});else s.push(k);
+    }
   }
   var lab=s.map(label),r={},from=0,pairs={},n=0;
   // Kopf untereinander: Abstand der Spalten merken, dann jede Zeile danach abgreifen

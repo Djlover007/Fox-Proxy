@@ -9,7 +9,7 @@ App im Fox-Stil zum Testen von Proxys, für Android und Windows. Design by Mr.Fo
 - Fällt das eigene Internet aus, wartet der Test, statt alle Proxys für tot zu halten
 - Filtern, sortieren, funktionierende kopieren, als Datei speichern oder teilen
 - Punktzahl von 0 bis 100, gute Gratis-Proxys automatisch sammeln und aufräumen
-- Meine Anbieter: Konto bei Plain Proxies verbinden (offizielle Schnittstelle, mit API-Schlüssel) oder Link zur Liste eintragen. Neue Proxys kommen von selbst dazu, Ablauf und Datenvolumen stehen dabei
+- Meine Anbieter: Konto bei Plain Proxies verbinden (offizielle Schnittstelle, mit API-Schlüssel), sich auf der Seite eines anderen Anbieters anmelden und die Proxys von dort übernehmen oder einen Link zur Liste eintragen. Neue Proxys kommen von selbst dazu, Ablauf und Datenvolumen stehen dabei
 - Gemerkte Proxys mit Gruppen, Notizen, Ablauf-Erinnerung und Wächter im Hintergrund
 - Browser über Proxy: ohne WebRTC-Leck, jede Sitzung ohne alte Cookies
 - Verschlüsselter Speicher, Sicherung für Handy und PC
@@ -23,7 +23,9 @@ APK und Windows-Installer baut GitHub Actions bei jedem Push auf `main`, sie lie
 | Datei | Aufgabe |
 | --- | --- |
 | `index.html` | Oberfläche für beide Geräte |
-| `finder.js` | Erkennt Proxys in Text, Tabellen und JSON |
+| `finder.js` | Erkennt Proxys in Text, Tabellen, JSON und auf Webseiten |
+| `anbieter.js` | Läuft auf der Seite des Anbieters und liest mit, was dort angezeigt, nachgeladen, kopiert oder heruntergeladen wird |
+| `SiteBrowser.java`, `windows/sites.js` | Fenster zum Anmelden beim Anbieter, eigene Sitzung je Anbieter, unsichtbares Nachladen |
 | `ProxyCore.java`, `windows/core.js` | Prüfung eines Proxys, gleiche Logik in Java und Node |
 | `ProxyRunner.java`, `windows/runner.js` | Testlauf, unabhängig von der Oberfläche |
 | `ProxyWorker.java`, `windows/watcher.js` | Wächter für gemerkte Proxys |
@@ -32,4 +34,4 @@ APK und Windows-Installer baut GitHub Actions bei jedem Push auf `main`, sie lie
 
 ## Testen
 
-`node test/kern.js` prüft die Windows-Technik gegen eine kleine Testwelt (`test/welt.js`), `node test/kern.js java` dieselben Fälle mit der Android-Technik, `node test/finder.js` das Erkennen von Listen, `node test/desktop.js` und `node test/plain.js` bedienen die Windows-App (die zweite gegen eine nachgebaute Schnittstelle von Plain Proxies). Ein Push auf den Zweig `test` startet alles auf echtem Windows und auf Android-Emulatoren, ohne ein Release zu veröffentlichen.
+`node test/kern.js` prüft die Windows-Technik gegen eine kleine Testwelt (`test/welt.js`), `node test/kern.js java` dieselben Fälle mit der Android-Technik, `node test/finder.js` das Erkennen von Listen, `node test/seiten.js` das Lesen von Webseiten in Chrome. `node test/desktop.js`, `node test/plain.js` (nachgebaute Schnittstelle von Plain Proxies) und `node test/konto.js` (Muster-Seite mit Anmeldung) bedienen die Windows-App. Ein Push auf den Zweig `test` startet alles auf echtem Windows und auf Android-Emulatoren, ohne ein Release zu veröffentlichen.

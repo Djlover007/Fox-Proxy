@@ -55,10 +55,30 @@ function api(q, r) {
     no(404, 'NOT_FOUND', 'Not found');
   });
 }
+// ---------- Muster-Anbieter mit Anmeldung: Tabelle mit verdeckten Passwoertern, nachgeladene Daten, zwei Seiten, Herunterladen
+const mu = { sid: '', zahl: 0, liste: [], cookies: [], art: 'js', langsam: 0 };
+const kopf = t => `<!doctype html><html><head><meta name=viewport content="width=device-width"><title>${t}</title><style>body{font:16px sans-serif;margin:16px}td,th{padding:6px;border-bottom:1px solid #ccc;text-align:left}a,button{display:inline-block;padding:10px;margin:4px 0}</style></head><body>`;
+function seite(q, r) {
+  const u = new URL(q.url, 'http://x'), p = u.pathname, da = mu.sid && String(q.headers.cookie || '').includes('sid=' + mu.sid); let b = ''; mu.cookies.push([p, q.headers.cookie || '', String(q.socket.remoteAddress).replace('::ffff:', '')]);
+  const html = (t, h) => { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "script-src 'nonce-a'; object-src 'none'" }); r.end(kopf(t) + h); }, weg = w => { r.writeHead(302, { Location: w }); r.end(); };
+  q.on('data', d => b += d).on('end', () => {
+    if (p === '/login' && q.method === 'POST') { const f = new URLSearchParams(b); if (f.get('email') === 'fuchs@example.de' && f.get('pw') === 'KONTOPASSWORT') { mu.sid = 's' + (++mu.zahl) + Math.random().toString(36).slice(2); r.writeHead(302, { Location: '/konto', 'Set-Cookie': `sid=${mu.sid}; Path=/; HttpOnly` }); return r.end(); } return weg('/login?falsch=1'); }
+    if (p === '/login') return html('Anmelden', `<h1>Anmelden</h1>${u.searchParams.get('falsch') ? '<p id=f>Falsch</p>' : ''}<form method=post action=/login><p><input name=email type=email placeholder=E-Mail></p><p><input name=pw type=password placeholder=Passwort></p><p><button>Login</button></p></form><p>Beispiel: 1.2.3.4:8080</p>`);
+    if (!da) return p.startsWith('/api/') ? (r.writeHead(401), r.end()) : weg('/login');
+    if (p === '/api/liste' && mu.langsam) { const n = mu.langsam; mu.langsam = 0; return setTimeout(() => { r.writeHead(200, { 'Content-Type': 'application/json' }); r.end('[]'); }, n); }
+    if (p === '/api/liste') { r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify({ total: mu.liste.length, items: mu.liste.map((x, i) => ({ id: i, host: x.host, port: x.port, login: x.user, password: x.pass, expires_at: day(30) + ' 12:00:00', status: 'active' })) })); }
+    if (p === '/export') { r.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Disposition': 'attachment; filename="proxies.txt"' }); return r.end(mu.liste.map(x => [x.host, x.port, x.user, x.pass].join(':')).join('\n') + '\n'); }
+    if (p === '/proxys' && mu.art === 'js') return html('Meine Proxys', `<h1>Meine Proxys</h1><div id=o>lädt …</div><script nonce=a>fetch('/api/liste').then(r=>r.json()).then(j=>{o.innerHTML='<table><tr><th>IP</th><th>Port</th><th>Login</th><th>Passwort</th></tr>'+j.items.map(x=>'<tr><td>'+x.host+'</td><td>'+x.port+'</td><td>'+x.login+'</td><td>••••••</td></tr>').join('')+'</table>'})</script>`);
+    if (p === '/proxys') { const s = +u.searchParams.get('s') || 1, l = mu.liste.slice((s - 1) * 2, s * 2), zu = mu.art === 'zu'; return html('Meine Proxys', `<h1>Meine Proxys</h1><table><tr><th>Host</th><th>Port</th><th>Username</th><th>Password</th></tr>${l.map(x => `<tr><td>${x.host}</td><td>${x.port}</td><td>${x.user}</td><td>${zu ? '••••••' : x.pass}</td></tr>`).join('')}</table><p><a id=vor href="/proxys?s=${s + 1}">Weiter</a> <a id=exp href="/export">Export</a></p>`); }
+    if (p === '/leer') return html('Leer', '<h1>Keine Proxys</h1>');
+    return html('Konto', '<h1>Hallo fuchs</h1><p>Deine IP: 84.133.12.5</p><p><a id=zu href="/proxys">Meine Proxys</a></p>');
+  });
+}
+let da = false;
 async function start(host) {
-  st.host = host || '127.0.0.1'; reset();
-  await W.listen(http.createServer((q, r) => { if (q.url.startsWith('/api/user/')) return api(q, r); r.writeHead(404); r.end(); }), PORT.seite);
+  st.host = host || '127.0.0.1'; reset(); if (da) return; da = true;
+  await W.listen(http.createServer((q, r) => { if (q.url.startsWith('/api/user/')) return api(q, r); seite(q, r); }), PORT.seite);
   for (const p of [PORT.http, PORT.http + 2, PORT.http + 3, PORT.http + 4]) await W.listen(W.httpProxy({ auth: darf }), p);
   await W.listen(W.socks5({ auth: darf }), PORT.socks5);
 }
-module.exports = { start, reset, st, KEY, PORT, day, base: () => `http://${st.host === '127.0.0.1' ? 'localhost' : st.host}:${PORT.seite}` };
+module.exports = { start, reset, st, mu, KEY, PORT, day, base: () => `http://${st.host === '127.0.0.1' ? 'localhost' : st.host}:${PORT.seite}` };

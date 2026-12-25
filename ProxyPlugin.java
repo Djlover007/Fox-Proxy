@@ -73,7 +73,9 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -90,6 +92,8 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
     private Dialog browser = null;
     private LocalRelay relay = null;
     private int proxySeq = 0;
+    private volatile boolean proxyOn = false; // gilt in Android fuer alle WebViews dieser App
+    private SiteBrowser site = null;
 
     private static void bg(PluginCall call, ProxyCore.Job<JSONObject> job) {
         ProxyCore.io.execute(() -> {
@@ -182,6 +186,8 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
         getActivity().runOnUiThread(() -> {
             try {
                 proxySeq++;
+                if (site != null) site.stopQuiet(); // die Seite eines Anbieters darf nie ueber den Proxy laufen
+                proxyOn = true;
                 ProxyConfig cfg;
                 try {
                     cfg = new ProxyConfig.Builder().addProxyRule(rule).build();
@@ -401,7 +407,7 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
             // Den Proxy erst kurz danach abschalten: was die Seite beim Schliessen noch schickt, ginge sonst mit der echten IP raus
             final int seq = proxySeq;
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                if (seq == proxySeq) try { ProxyController.getInstance().clearProxyOverride(Runnable::run, () -> {}); } catch (Exception ignored) {}
+                if (seq == proxySeq) try { ProxyController.getInstance().clearProxyOverride(Runnable::run, () -> proxyOn = false); } catch (Exception ignored) {}
             }, 3000);
             if (browser == di) browser = null;
         });
@@ -435,6 +441,69 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
         b.setMinWidth(dp(44));
         b.setPadding(dp(6), dp(4), dp(6), dp(4));
         return b;
+    }
+
+    // ------------------------------------------------------------ Seiten von Anbietern (anmelden, Proxys uebernehmen, neu laden)
+
+    private interface Step { void run(SiteBrowser s, String id) throws Exception; }
+
+    /** Immer direkt, nie ueber einen Proxy: Ist der Proxy-Browser gerade erst zu, kurz warten, bis der Proxy wieder aus ist */
+    private void direct(final PluginCall call, final int tries, final Step r) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                String id = call.getString("id", "");
+                if (id == null || !id.matches("[a-z0-9]{1,24}")) throw new IOException("Unbekannter Anbieter");
+                if (browser != null) throw new IOException("Schließe zuerst den Proxy-Browser");
+                if (proxyOn) {
+                    if (tries > 25) throw new IOException("Der Proxy-Browser ist noch nicht ganz zu, bitte gleich nochmal");
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> direct(call, tries + 1, r), 300);
+                    return;
+                }
+                if (site == null) site = new SiteBrowser(getActivity());
+                r.run(site, id);
+            } catch (Throwable e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
+    private static boolean web(String u) { return u != null && u.matches("(?i)^https?://.+"); }
+
+    @PluginMethod
+    public void siteOpen(final PluginCall call) {
+        direct(call, 0, (s, id) -> {
+            String u = call.getString("url", "");
+            if (!web(u)) throw new IOException("Das ist keine Internet-Adresse");
+            s.open(call, id, u, call.getString("name", "Anbieter"));
+        });
+    }
+
+    @PluginMethod
+    public void siteLoad(final PluginCall call) {
+        direct(call, 0, (s, id) -> {
+            List<String> l = new ArrayList<>();
+            for (Object o : call.getArray("urls").toList()) if (web(String.valueOf(o)) && l.size() < 6) l.add(String.valueOf(o));
+            if (l.isEmpty()) throw new IOException("Keine Seite eingetragen");
+            s.load(call, id, l);
+        });
+    }
+
+    @PluginMethod
+    public void siteForget(final PluginCall call) {
+        direct(call, 0, (s, id) -> { s.forget(id); call.resolve(); });
+    }
+
+    @PluginMethod
+    public void siteKeep(final PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                Set<String> ids = new HashSet<>();
+                for (Object o : call.getArray("ids").toList()) ids.add(String.valueOf(o));
+                if (site == null) site = new SiteBrowser(getActivity());
+                site.keep(ids);
+            } catch (Throwable ignored) {}
+            call.resolve();
+        });
     }
 
     // ------------------------------------------------------------ Hintergrund-Waechter

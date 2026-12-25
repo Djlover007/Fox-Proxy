@@ -17,7 +17,7 @@ function listen(prefix) {
   };
 }
 const P = {};
-['runStart', 'runStop', 'runState', 'runAck', 'speed', 'myIp', 'fetchText', 'api', 'clip', 'copy', 'shareText', 'saveText', 'openUrl', 'openBrowser',
+['runStart', 'runStop', 'runState', 'runAck', 'speed', 'myIp', 'fetchText', 'api', 'clip', 'copy', 'shareText', 'saveText', 'openUrl', 'openBrowser', 'siteOpen', 'siteLoad', 'siteForget', 'siteKeep',
   'setWatch', 'watchNow', 'getWatch', 'notifyPerm', 'getShared', 'secSet', 'secGet', 'localStart', 'localStop', 'localStatus', 'localPool'].forEach(m => { P[m] = call('proxy:' + m); });
 P.addListener = listen('ev:');
 

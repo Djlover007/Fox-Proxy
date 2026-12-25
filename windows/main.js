@@ -10,6 +10,7 @@ const LocalProxy = require('./localproxy');
 const Runner = require('./runner');
 const watcher = require('./watcher');
 const sysproxy = require('./sysproxy');
+const sites = require('./sites');
 const SMOKE = process.env.FOX_SMOKE || '';
 const SYSF = () => path.join(app.getPath('userData'), 'sysproxy.json');
 
@@ -184,6 +185,9 @@ ipcMain.handle('proxy:openBrowser', ok(async a => {
   bw.on('closed', () => { if (relay) relay.stop(); proxyAuth.delete(ses); ses.clearStorageData().catch(() => {}); });
   return {};
 }));
+// Seiten von Anbietern: anmelden, Proxys uebernehmen, spaeter neu laden
+sites.S.icon = ICON; sites.S.proxyOn = () => sysOn;
+for (const m of ['siteOpen', 'siteLoad', 'siteForget', 'siteKeep']) ipcMain.handle('proxy:' + m, ok(a => sites[m](a)));
 app.on('web-contents-created', (e, wc) => {
   if (wc.getType() === 'webview') wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   wc.setWindowOpenHandler(({ url }) => {
