@@ -51,6 +51,11 @@ jobs:
           (cd android && ./gradlew assembleDebug -q) && cp $O neu.apk
           curl -sSL -o alt9.apk https://github.com/${{ github.repository }}/releases/download/build-9/FoxProxy.apk
           curl -sSL -o alt11.apk https://github.com/${{ github.repository }}/releases/download/build-11/FoxProxy.apk
+          curl -fsSL -o alt12.apk https://github.com/${{ github.repository }}/releases/download/build-12/FoxProxy.apk
+          curl -fsSL -o akt.apk https://github.com/${{ github.repository }}/releases/latest/download/FoxProxy.apk
+          echo "== Signatur des neuesten Release"
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); $BT/aapt2 dump badging akt.apk | head -1; $BT/apksigner verify --print-certs --min-sdk-version 28 akt.apk | tee sig.txt; grep -q "$(cat signing/fingerabdruck.txt)" sig.txt && echo "ok    Release traegt den neuen Schluessel" || echo "FEHLT Release traegt NICHT den neuen Schluessel"
+          $BT/apksigner verify --print-certs --min-sdk-version 23 --max-sdk-version 27 akt.apk; $BT/apksigner lineage --in akt.apk --print-certs | grep -E "Signer|SHA-256|capability|Has" ; rm sig.txt
           # Schlüsselwechsel mit Probe-Schlüsseln, aufgebaut wie das echte Geheimnis (Passwort:Base64)
           KS=android/app/fox-debug.keystore
           baue() { sed -i -E "s/versionCode [0-9]+/versionCode $1/; s/versionName \"[^\"]*\"/versionName \"1.$1\"/" android/app/build.gradle; (cd android && ./gradlew assembleDebug -q); cp $O $2; }
@@ -65,7 +70,7 @@ jobs:
           nein() { cp neu.apk x.apk; if env "$@" bash signing/fox-sign.sh x.apk $KS gut.fp > nein.txt 2>&1; then echo "FEHLT nicht abgebrochen: $N"; cat nein.txt; exit 1; else cmp -s x.apk neu.apk || { echo "FEHLT APK trotzdem veraendert: $N"; exit 1; }; echo "ok    $N: $(grep -o '::error::.*' nein.txt | head -1)"; fi; }
           N="Schluessel einer anderen App" nein FOX_SIGN="$(cat boese.geheim)"; N="abgeschnitten" nein FOX_SIGN="$(head -c 3000 gut.geheim)"; N="nur ein Stueck" nein FOX_SIGN="hallo"; N="falsches Passwort" nein FOX_SIGN="x$(cat gut.geheim)"
           touch aktiv; N="Geheimnis fehlt nach dem Wechsel" nein FOX_SIGN= FOX_AKTIV=$PWD/aktiv; rm aktiv
-          cp neu.apk x.apk; bash signing/fox-sign.sh x.apk $KS gut.fp; cmp x.apk neu.apk && echo "ok    Probelauf laesst die APK unveraendert"
+          cp neu.apk x.apk; FOX_AKTIV=/fehlt bash signing/fox-sign.sh x.apk $KS gut.fp; cmp x.apk neu.apk && echo "ok    Probelauf laesst die APK unveraendert"
           rm -f *.geheim *.p12 *.idsig x.apk nein.txt
           ls -la *.apk welt
       - uses: actions/upload-artifact@v4
@@ -83,7 +88,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur signatur]') && '[{"name":"a27","api":27,"nur":"signatur"},{"name":"a28","api":28,"nur":"signatur"},{"name":"a34","api":34,"nur":"signatur"},{"name":"c35","api":35,"art":"google_apis","nur":"signatur"}]' ||
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur wechsel]') && '[{"name":"a27","api":27,"nur":"wechsel"},{"name":"a28","api":28,"nur":"wechsel"},{"name":"c30","api":30,"nur":"wechsel"},{"name":"a34","api":34,"nur":"wechsel"},{"name":"c35","api":35,"art":"google_apis","nur":"wechsel"}]' ||
+          contains(github.event.head_commit.message, '[nur signatur]') && '[{"name":"a27","api":27,"nur":"signatur"},{"name":"a28","api":28,"nur":"signatur"},{"name":"a34","api":34,"nur":"signatur"},{"name":"c35","api":35,"art":"google_apis","nur":"signatur"}]' ||
           contains(github.event.head_commit.message, '[nur anbieter]') && '[{"name":"a34","api":34,"nur":"konto"},{"name":"a28","api":28,"nur":"konto"},{"name":"c30","api":30,"nur":"konto"},{"name":"c35","api":35,"art":"google_apis","nur":"konto"}]' ||
           contains(github.event.head_commit.message, '[ohne dienst]') && '[{"name":"a34","api":34,"nur":"update,test,anbieter,offline"},{"name":"c34","api":34,"nur":"browser,neustart,konto"},{"name":"a28","api":28,"nur":"update,test,anbieter,konto,neustart"},{"name":"c30","api":30,"nur":"browser,konto"},{"name":"c35","api":35,"art":"google_apis","nur":"browser,neustart,anbieter,konto"}]' ||
           '[{"name":"a34","api":34,"nur":"update,test,anbieter,offline"},{"name":"b34","api":34,"nur":"dienst"},{"name":"c34","api":34,"nur":"browser,neustart,konto"},{"name":"d34","api":34,"nur":"echt"},{"name":"a28","api":28,"nur":"update,test,anbieter,neustart"},{"name":"b28","api":28,"nur":"dienst,offline","dauer":500},{"name":"c30","api":30,"nur":"browser,konto"},{"name":"c35","api":35,"art":"google_apis","nur":"browser,neustart,anbieter,konto"}]') }}
@@ -129,7 +135,7 @@ jobs:
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-ergebnis-${{ matrix.name }}
 
   windows:
-    if: "!contains(github.event.head_commit.message, '[nur android]') && !contains(github.event.head_commit.message, '[nur anbieter]') && !contains(github.event.head_commit.message, '[nur signatur]') && !contains(github.event.head_commit.message, '[nur echt]')"
+    if: "!contains(github.event.head_commit.message, '[nur android]') && !contains(github.event.head_commit.message, '[nur anbieter]') && !contains(github.event.head_commit.message, '[nur signatur]') && !contains(github.event.head_commit.message, '[nur wechsel]') && !contains(github.event.head_commit.message, '[nur echt]')"
     runs-on: windows-latest
     timeout-minutes: 40
     steps:

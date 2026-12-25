@@ -36,9 +36,11 @@ APK und Windows-Installer baut GitHub Actions bei jedem Push auf `main`, sie lie
 
 ## Signatur der APK
 
-Der erste Signierschlüssel (`fox-debug.keystore.b64`) liegt offen im Repo. Deshalb bekommt die APK zusätzlich einen geheimen Schlüssel, der nur als GitHub-Secret `FOX_SIGN` hinterlegt ist. Der alte beglaubigt den neuen, darum klappt das Update ohne Neuinstallation. Danach nimmt Android ab Version 9 nur noch Updates mit dem geheimen Schlüssel an, für ältere Handys gilt weiter der alte. Der Weg geht über Version 12: Erst sie versteht den Wechsel.
+Der erste Signierschlüssel (`fox-debug.keystore.b64`) liegt offen im Repo. Deshalb trägt die APK seit Version 13 einen geheimen Schlüssel, der nur als GitHub-Secret `FOX_SIGN` hinterlegt ist. Der alte beglaubigt den neuen, darum klappt das Update ohne Neuinstallation. Ab Android 9 nimmt das Handy danach nur noch Updates mit dem geheimen Schlüssel an, für ältere Handys gilt weiter der alte.
 
-Solange das Secret fehlt, bleibt die APK beim alten Schlüssel und es läuft nur ein Probelauf. Der Fingerabdruck des neuen Zertifikats steht in `signing/fingerabdruck.txt`, damit nicht aus Versehen der Schlüssel einer anderen App benutzt wird. Schlüssel gehören nie ins Repo.
+Das Update in der App versteht den Wechsel ab Version 12. Wer noch eine ältere Version hat, lädt die APK unter „Releases“ und installiert sie darüber, ohne die App zu löschen.
+
+Fehlt das Secret, bricht der Bau ab (`signing/aktiv`), denn ein Update nur mit dem alten Schlüssel nähme kein Handy mehr an. Der Fingerabdruck des neuen Zertifikats steht in `signing/fingerabdruck.txt`, damit nicht aus Versehen der Schlüssel einer anderen App benutzt wird. Schlüssel gehören nie ins Repo.
 
 ## Testen
 

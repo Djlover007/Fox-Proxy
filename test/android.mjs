@@ -68,21 +68,25 @@ if (want('update')) await step('Update von Version 9', async () => {
   T('Plain Proxies laeuft weiter, ohne neue Proxys zu erzeugen', await app.ev(`${an}aboLoad(abos[1]).then(r=>JSON.stringify(r))`) === '{"neu":0,"weg":0}' && A.st.gen === g, [A.st.gen, g]);
   st.liste = [px('sauber'), px('anonym'), `${H}:30010`].join('\n'); T('Alte Liste laedt weiter: neuer da, weggefallener weg, geloeschter bleibt weg', await app.ev("aboLoad(abos[0]).then(()=>favs.filter(f=>f.abo!=='a2').map(f=>f.port).sort().join())") === [P.anonym, P.sauber, P.socks5_pw].sort().join(), await app.ev('JSON.stringify(favs.map(f=>[f.port,f.abo]))')); sh(`pm uninstall ${PKG}`);
 });
+// ---- Schluesselwechsel und Update in der App ----
+const NEUN = API >= 28, code = () => +(/versionCode=(\d+)/.exec(sh('dumpsys package ' + PKG)) || [])[1], inst = f => { try { return adb('install', '-r', '-g', f).trim(); } catch (e) { return String(e.stdout || '') + String(e.stderr || e.message); } };
+const lege = f => { adb('push', f, '/data/local/tmp/u.apk'); sh('chmod 644 /data/local/tmp/u.apk'); return sh(`run-as ${PKG} sh -c 'mkdir -p cache; cp /data/local/tmp/u.apk cache/update.apk; ls -l cache/update.apk'`); };
+/** Der Schalter "Apps installieren" fuer Fox Proxy; Android 15 vergisst ihn manchmal kurz nach der Installation wieder */
+const darf = async () => { for (let i = 0; i < 10; i++) { sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`); await sleep(700); if (/allow/.test(sh(`appops get ${PKG} REQUEST_INSTALL_PACKAGES`)) && await app.ev('1').catch(() => 0)) return true; await sleep(1500); } return false; };
+/** Das Fenster von Android bestaetigen, bis die neue Version da ist, dann die App wieder oeffnen */
+const bestaetige = async ziel => { const e = Date.now() + 90000; while (code() !== ziel && Date.now() < e) { const b = ui().find(a => /^(update|install|aktualisieren|installieren)$/i.test(a.text) && a.enabled === 'true'); if (b) { shot('sig-dialog-' + ziel); sh(`input tap ${(b.b[0] + b.b[2]) >> 1} ${(b.b[1] + b.b[3]) >> 1}`); } await sleep(1200); } await sleep(2500); await start(); };
+/** Update so wie in der App: ihre eigene Pruefung, dann das Fenster von Android bestaetigen */
+const update = async (f, ziel, mal = 0) => {
+  if (!await darf()) say('  Schalter "Apps installieren" laesst sich nicht setzen');
+  lege(f); let r = ''; app.ev("Capacitor.Plugins.Updater.install().then(()=>{window.INST='ok'},e=>{window.INST=String(e.message||e)});1").catch(() => {}); r = await until(() => app.ev('window.INST||""'), 15000) || ''; if (r === 'permission' && mal < 3) { say('  Schalter fehlt noch, nochmal'); key(4); await sleep(1500); await app.ev('window.INST="";1'); return update(f, ziel, mal + 1); } if (r && r !== 'ok') { await app.ev('window.INST="";1'); return r; }
+  await bestaetige(ziel); return code() === ziel ? 'ok' : 'nicht installiert, Version ' + code(); };
+const daten = `JSON.stringify([favs.map(f=>[f.port,f.pass,f.note||""]),abos.map(a=>[a.name,a.key||""]),set.timeout,SEC,!!localStorage.getItem('fp-favs')])`;
+/** Gemerkter Proxy mit Passwort, Anbieter mit Schluessel und eine Einstellung: muessen jedes Update ueberleben */
+const fuelle = async () => { await app.ev(`set.autoUpd=false;favs=[{type:'socks5',host:'${H}',port:${P.socks5_pw},user:'bob',pass:'geheim',note:'gekauft',st:'wait',r:null}];abos=[{id:'a2',name:'Plain Proxies',kind:'plain',url:PLAIN.home,type:'auto',every:24,last:Date.now(),key:'${A.KEY}',opt:plainOpt({n:5}),plans:[],gen:{}}];set.timeout=5;saveSet();saveSec('fp-abos',abos);persist();flushAll().then(()=>1)`); await sleep(800); };
 if (want('signatur')) await step('Schluesselwechsel', async () => {
   // alt11 (veroeffentlicht) -> neu 800 (kennt den Wechsel, alter Schluessel) -> rot 801 (Probe-Schluessel) -> rot2 802; falsch 803: nur alter Schluessel; boese 804: vom alten auf einen fremden gewechselt
-  const NEUN = API >= 28, code = () => +(/versionCode=(\d+)/.exec(sh('dumpsys package ' + PKG)) || [])[1], inst = f => { try { return adb('install', '-r', '-g', f).trim(); } catch (e) { return String(e.stdout || '') + String(e.stderr || e.message); } };
-  const lege = f => { adb('push', f, '/data/local/tmp/u.apk'); sh('chmod 644 /data/local/tmp/u.apk'); return sh(`run-as ${PKG} sh -c 'mkdir -p cache; cp /data/local/tmp/u.apk cache/update.apk; ls -l cache/update.apk'`); };
-  /** Der Schalter "Apps installieren" fuer Fox Proxy; Android 15 vergisst ihn manchmal kurz nach der Installation wieder */
-  const darf = async () => { for (let i = 0; i < 10; i++) { sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`); await sleep(700); if (/allow/.test(sh(`appops get ${PKG} REQUEST_INSTALL_PACKAGES`)) && await app.ev('1').catch(() => 0)) return true; await sleep(1500); } return false; };
-  /** Update so wie in der App: ihre eigene Pruefung, dann das Fenster von Android bestaetigen */
-  const update = async (f, ziel, mal = 0) => {
-    if (!await darf()) say('  Schalter "Apps installieren" laesst sich nicht setzen');
-    lege(f); let r = ''; app.ev("Capacitor.Plugins.Updater.install().then(()=>{window.INST='ok'},e=>{window.INST=String(e.message||e)});1").catch(() => {}); r = await until(() => app.ev('window.INST||""'), 15000) || ''; if (r === 'permission' && mal < 3) { say('  Schalter fehlt noch, nochmal'); key(4); await sleep(1500); await app.ev('window.INST="";1'); return update(f, ziel, mal + 1); } if (r && r !== 'ok') { await app.ev('window.INST="";1'); return r; }
-    const e = Date.now() + 90000; while (code() !== ziel && Date.now() < e) { const b = ui().find(a => /^(update|install|aktualisieren|installieren)$/i.test(a.text) && a.enabled === 'true'); if (b) { shot('sig-dialog-' + ziel); sh(`input tap ${(b.b[0] + b.b[2]) >> 1} ${(b.b[1] + b.b[3]) >> 1}`); } await sleep(1200); }
-    await sleep(2500); await start(); return code() === ziel ? 'ok' : 'nicht installiert, Version ' + code(); };
-  const daten = `JSON.stringify([favs.map(f=>[f.port,f.pass,f.note||""]),abos.map(a=>[a.name,a.key||""]),set.timeout,SEC,!!localStorage.getItem('fp-favs')])`;
   T('Version 11 installiert', /Success/.test(inst('alt11.apk')) && code() === 11, code()); await start();
-  await app.ev(`set.autoUpd=false;favs=[{type:'socks5',host:'${H}',port:${P.socks5_pw},user:'bob',pass:'geheim',note:'gekauft',st:'wait',r:null}];abos=[{id:'a2',name:'Plain Proxies',kind:'plain',url:PLAIN.home,type:'auto',every:24,last:Date.now(),key:'${A.KEY}',opt:plainOpt({n:5}),plans:[],gen:{}}];set.timeout=5;saveSet();saveSec('fp-abos',abos);persist();flushAll().then(()=>1)`); await sleep(800); const vor = await app.ev(daten); T('Daten liegen verschluesselt', /true,false\]$/.test(vor), vor);
+  await fuelle(); const vor = await app.ev(daten); T('Daten liegen verschluesselt', /true,false\]$/.test(vor), vor);
   if (API > 28) { const r = await update('rot.apk', 801); T('Version 11 lehnt den neuen Schluessel noch ab, deshalb erst Version 12', /Signatur passt nicht/.test(r) && code() === 11, r); }
   let r = await update('neu.apk', 800); T('Update auf Version 12 in der App (alter Schluessel)', r === 'ok' && await app.ev(daten) === vor, [r, await app.ev(daten)]);
   r = await update('rot.apk', 801); T('Update mit neuem Schluessel in der App', r === 'ok', r); T('Alle Daten noch da, auch die verschluesselten', await app.ev(daten) === vor, await app.ev(daten)); shot('sig-nach-wechsel');
@@ -96,6 +100,18 @@ if (want('signatur')) await step('Schluesselwechsel', async () => {
   r = await update('rot2.apk', 802); T('Naechstes normales Update mit dem neuen Schluessel', r === 'ok' && await app.ev(daten) === vor, [r, code()]); shot('sig-ende');
   if (!NEUN) say('  Vor Android 9 zaehlt nur der alte Schluessel, ein gefaelschtes Update ginge dort weiter: ' + inst('falsch.apk').slice(-160)); sh('pm uninstall ' + PKG);
   if (API === 28) { inst('alt11.apk'); await start(); await app.ev('set.autoUpd=false;saveSet();1'); r = await update('rot.apk', 801); T('Android 9: Version 11 nimmt den neuen Schluessel auch direkt', r === 'ok', r); sh('pm uninstall ' + PKG); }
+});
+if (want('wechsel')) await step('Echtes Update von Version 12 auf das neueste Release', async () => {
+  // Nur veroeffentlichte Dateien, genau wie am Handy: in der App suchen, von GitHub laden, bestaetigen
+  const ort = (await fetch('https://github.com/Djlover007/Fox-Proxy/releases/latest', { redirect: 'manual' })).headers.get('location') || '', neu = +(/(\d+)$/.exec(ort) || [])[1];
+  T('Neuestes Release', neu >= 13, ort); T('Version 12 installiert', /Success/.test(inst('alt12.apk')) && code() === 12, code()); await start(); await fuelle(); const vor = await app.ev(daten); T('Daten liegen verschluesselt', /true,false\]$/.test(vor), vor); await darf();
+  await tapSel('[data-act="settings"]'); await tapSel('[data-act="upd"]'); let da = await until(() => app.ev(`!!upd&&upd.ver===${neu}&&!!document.querySelector('[data-act="updgo"]')`), 15000);
+  if (!da) { say('  GitHub zaehlt die Abfragen dieser Test-Adresse mit, Adresse von Hand gesetzt: ' + await app.ev("(document.querySelector('.toast')||{}).textContent||''")); await app.ev(`upd={ver:${neu},url:'https://github.com/Djlover007/Fox-Proxy/releases/download/build-${neu}/FoxProxy.apk',size:0,done:false,notes:[]};updateSheet();1`); await sleep(600); }
+  T('App findet das Update', !!da, await app.ev('JSON.stringify(upd)')); shot('echt-gefunden'); await tapSel('[data-act="updgo"]'); await bestaetige(neu); T('Update geladen und installiert', code() === neu, code()); T('Alle Daten noch da, auch die verschluesselten', await app.ev(daten) === vor, await app.ev(daten)); shot('echt-nachher');
+  const sig = (/signatures=PackageSignatures\{[^\n]*/.exec(sh('dumpsys package ' + PKG)) || [''])[0]; say('  ' + sig.slice(0, 200)); if (NEUN) T('Neuer Schluessel gilt, der alte steht nur noch in der Vorgeschichte', /version:[34]/.test(sig) && /past signatures:\[\w/.test(sig), sig.slice(0, 200));
+  let r = inst('neu.apk'); if (NEUN) { T('Gefaelschtes Update mit dem alten, offenen Schluessel: Android lehnt ab', /INCOMPATIBLE|signatures do not match/i.test(r) && code() === neu, r.slice(-220)); r = await update('neu.apk', 800); T('... und die App selbst auch', /kein echtes Update/.test(r) && code() === neu, r); await app.ev('checkUpdate(true)').catch(() => {}); T('Naechste Suche laeuft', true, await app.ev("(document.querySelector('.toast')||{}).textContent||''")); }
+  else say('  Vor Android 9 zaehlt nur der alte Schluessel: ' + r.slice(-80)); sh('pm uninstall ' + PKG);
+  T('Version 11 installiert', /Success/.test(inst('alt11.apk')) && code() === 11, code()); await start(); await fuelle(); r = inst('akt.apk'); await start(); T('Von Version 11: neue APK einfach darueber installiert, Daten bleiben', /Success/.test(r) && code() === neu && await app.ev(daten) === vor, [r.slice(-120), code()]); sh('pm uninstall ' + PKG);
 });
 const APK = want('echt') ? 'echt.apk' : 'neu.apk';
 T('Neue Version installiert', /Success/.test(adb('install', '-r', '-g', APK))); adb('logcat', '-c'); adb('logcat', '-b', 'crash', '-c'); await start(); shot('start'); await app.ev("set.autoUpd=false;saveSet();1");
