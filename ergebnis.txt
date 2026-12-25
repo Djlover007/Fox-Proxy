@@ -1,0 +1,67 @@
+Android 9 API 28 WebView 66.0.3359.158
+
+== Warum erreicht die WebView GitHub manchmal nicht?
+ok    Release 13 installiert
+  -- gleich nach dem Start
+  onLine true {"type":"cellular","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 352 ms 
+  https://github.com/robots.txt -> 0 opaque 278 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 242 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 253 ms 
+  nativ: ok 5576
+Active default network: 100
+  NetworkAgentInfo{ ni{[type: MOBILE[LTE], state: CONNECTED/CONNECTED, reason: connected, extra: epc.tmobile.com, failover: false, available: true, roaming: false]}  network{100}  nethandle{432902426637}  lp{{InterfaceName: radio0 LinkAddresses: [192.168.200.2/24,]  Routes: [0.0.0.0/0 -> 192.168.200.1 radio0,192.168.200.0/24 -> 0.0.0.0 radio0,] DnsAddresses: [10.0.2.3,] UsePrivateDns: false PrivateDnsServerName: null
+
+1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
+1: lo    inet6 ::1/128 scope host \       valid_lft forever preferred_lft forever
+11: radio0    inet 192.168.200.2/24 brd 192.168.200.255 scope global radio0\       valid_lft forever preferred_lft forever
+11: radio0    inet6 fec0::706b:ef21:8408:e4cb/64 scope site temporary dynamic \       valid_lft 86377sec preferred_lft 14377sec
+11: radio0    inet6 fec0::88d9:c2ff:fe7b:c94/64 scope site dynamic mngtmpaddr \       valid_lft 86377sec preferred_lft 14377sec
+11: radio0    inet6 fe80::88d9:c2ff:fe7b:c94/64 scope link \       valid_lft forever preferred_lft forever
+192.168.200.0/24 dev radio0 proto kernel scope link src 192.168.200.2 
+[init.svc.mdnsd]: [stopped]
+
+  -- 20 Sekunden spaeter
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 316 ms 
+  https://github.com/robots.txt -> 0 opaque 209 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 216 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 216 ms 
+  nativ: ok 5576
+  -- App neu gestartet
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 426 ms 
+  https://github.com/robots.txt -> 0 opaque 211 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 258 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 259 ms 
+  nativ: ok 5576
+12-25 10:34:26.768  3055  3107 E chromium: [ERROR:devtools_http_handler.cc(292)] Cannot start http server for devtools. Stop devtools.
+12-25 10:34:26.897  3055  3102 W cr_media: Requires BLUETOOTH permission
+12-25 10:34:26.915  3055  3105 E cr_ApiBridge: Failed to init handler: Attempt to invoke virtual method 'java.lang.reflect.Constructor java.lang.Class.getDeclaredConstructor(java.lang.Class[])' on a null object reference
+12-25 10:34:27.045  3055  3115 W cr_MediaCodecUtil: HW encoder for video/avc is not available on this device.
+12-25 10:34:27.082  3079  3100 I cr_LibraryLoader: Time to load native libraries: 0 ms (timestamps 287-287)
+12-25 10:34:27.084  3079  3100 I chromium: [INFO:library_loader_hooks.cc(36)] Chromium logging enabled: level = 0, default verbosity = 0
+12-25 10:34:27.084  3079  3100 I cr_LibraryLoader: Expected native library version number "66.0.3359.158", actual native library version number "66.0.3359.158"
+12-25 10:34:32.517  1748  1800 E Netd    : Error adding route ::/0 -> fe80::ff:fe00:100 wlan0 to table 1003: File exists
+12-25 10:34:52.492  3079  3079 I cr_ChildProcessService: Destroying ChildProcessService pid=3079
+12-25 10:34:53.194  3232  3232 I cr_LibraryLoader: Time to load native libraries: 1 ms (timestamps 6398-6399)
+12-25 10:34:53.201  3232  3232 I chromium: [INFO:library_loader_hooks.cc(36)] Chromium logging enabled: level = 0, default verbosity = 0
+12-25 10:34:53.202  3232  3232 I cr_LibraryLoader: Expected native library version number "66.0.3359.158", actual native library version number "66.0.3359.158"
+12-25 10:34:53.210  3232  3256 W cr_ChildProcLH: Create a new ChildConnectionAllocator with package name = com.android.webview, sandboxed = true
+12-25 10:34:53.212  3232  3232 I cr_BrowserStartup: Initializing chromium process, singleProcess=false
+12-25 10:34:53.212  3232  3232 I cr_base : Android Locale: en_US requires .pak files: []
+12-25 10:34:53.224  1883  1900 I ActivityManager: Start proc 3257:com.android.webview:sandboxed_process0/u0i1 for webview_service de.foxproxy.app/org.chromium.content.app.SandboxedProcessService0
+12-25 10:34:53.233  3257  3257 I cr_ChildProcessService: Creating new ChildProcessService pid=3257
+12-25 10:34:53.266  3232  3252 W cr_CrashFileManager: /data/user/0/de.foxproxy.app/cache/WebView/Crash Reports does not exist or is not a directory
+12-25 10:34:53.267  3232  3285 E chromium: [ERROR:devtools_http_handler.cc(292)] Cannot start http server for devtools. Stop devtools.
+12-25 10:34:53.390  3232  3280 W cr_media: Requires BLUETOOTH permission
+12-25 10:34:53.404  3232  3283 E cr_ApiBridge: Failed to init handler: Attempt to invoke virtual method 'java.lang.reflect.Constructor java.lang.Class.getDeclaredConstructor(java.lang.Class[])' on a null object reference
+12-25 10:34:53.476  3232  3292 W cr_MediaCodecUtil: HW encoder for video/avc is not available on this device.
+12-25 10:34:53.544  3257  3278 I cr_LibraryLoader: Time to load native libraries: 1 ms (timestamps 6749-6750)
+12-25 10:34:53.545  3257  3278 I chromium: [INFO:library_loader_hooks.cc(36)] Chromium logging enabled: level = 0, default verbosity = 0
+12-25 10:34:53.545  3257  3278 I cr_LibraryLoader: Expected native library version number "66.0.3359.158", actual native library version number "66.0.3359.158"
+
+  (33 s)
+ok    Neue Version installiert
+
+alles ok
