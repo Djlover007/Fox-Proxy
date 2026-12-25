@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
-const WebSocket = require('ws'), W = require('./welt.js'), { st, P } = W;
+const WebSocket = require('ws'), W = require('./welt.js'), A = require('./anbieter.js'), { st, P } = W;
 const PKG = 'de.foxproxy.app', OUT = path.resolve('ergebnis'), H = '10.0.2.2', B = `http://${H}:8200`;
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -52,12 +52,12 @@ sh('settings put global hide_error_dialogs 1; settings put secure immersive_mode
 await sleep(15000); key(3); await sleep(1000);
 say('Android ' + sh('getprop ro.build.version.release').trim() + ' API ' + API + ' WebView ' + ['com.google.android.webview', 'com.android.webview'].map(p => (/versionName=(\S+)/.exec(sh('dumpsys package ' + p)) || [])[1]).filter(Boolean)[0]);
 
-if (want('update')) await step('Update von Version 7', async () => {
-  T('Version 7 installiert', /Success/.test(adb('install', '-r', '-g', 'alt7.apk'))); await start(); T('laeuft als 7', String((await app.ev('Capacitor.Plugins.Updater.info()')).versionCode) === '7');
-  await app.ev(`favs=[{type:'socks5',host:'${H}',port:${P.socks5_pw},user:'bob',pass:'geheim',grp:'Arbeit',note:'gekauft',st:'ok',t:1766000000000,r:{ok:true,type:'socks5',ms:120,html:'bad',country:'Deutschland',cc:'DE',anon:'elite',https:true}},{type:'http',host:'${H}',port:${P.sauber},user:'',pass:'',st:'ok',t:1766000000000,r:{ok:true,type:'http',ms:80,html:'bad'}}];set.watch=true;set.timeout=5;set.par=20;saveSet();persist();syncWatch(true);go('fav');1`); await sleep(1500); shot('v7'); T('Version 7 zeigt faelschlich Vorsicht', /Vorsicht/i.test(await app.ev("document.querySelector('#main').innerText")));
-  sh('am force-stop ' + PKG); T('Update installiert', /Success/.test(adb('install', '-r', 'neu.apk'))); await start(); shot('v8-nach-update');
-  T('Gemerkte, Passwort, Gruppe und Einstellungen sind noch da', await app.ev("SEC&&favs.length===2&&favs[0].pass==='geheim'&&favs[0].grp==='Arbeit'&&set.watch===true&&set.timeout===5&&set.par===20"), await app.ev('JSON.stringify([favs.length,SEC,set.watch])')); T('Falsche Warnung ist weg, Hinweis zum Neu-Testen da', !/⚠/.test(await app.ev("document.querySelector('.list').innerText")) && /genauer geworden/.test(await app.ev("document.querySelector('#main').innerText")));
-  await app.ev("document.querySelector('[data-act=hint8go]').click()"); await fertig(40000); T('Neu getestet', await app.ev("favs.every(f=>f.st==='ok'&&f.r.html==='ok'&&f.r.kind==='dc')&&!set.hint8"), await app.ev('JSON.stringify(favs.map(f=>[f.st,f.r&&f.r.error,f.r&&f.r.html]))')); shot('v8-neu-getestet'); sh(`pm uninstall ${PKG}`);
+if (want('update')) await step('Update von Version 8', async () => {
+  T('Version 8 installiert', /Success/.test(adb('install', '-r', '-g', 'alt8.apk'))); await start(); T('laeuft als 8', String((await app.ev('Capacitor.Plugins.Updater.info()')).versionCode) === '8');
+  await app.ev(`favs=[{type:'socks5',host:'${H}',port:${P.socks5_pw},user:'bob',pass:'geheim',grp:'Arbeit',note:'gekauft',exp:'2027-05-01',st:'ok',t:1766000000000,r:{ok:true,type:'socks5',ms:120,country:'Deutschland',cc:'DE',anon:'elite',https:true}},{type:'http',host:'${H}',port:${P.sauber},user:'',pass:'',grp:'Liste',abo:'a1',st:'ok',t:1766000000000,r:{ok:true,type:'http',ms:80}},{type:'http',host:'${H}',port:30009,user:'',pass:'',grp:'Liste',abo:'a1',st:'bad',t:1766000000000,r:{ok:false}}];abos=[{id:'a1',name:'Liste',url:'${B}/liste',type:'http',every:6,last:Date.now(),n:2,test:true,skip:['${H}:30010']}];set.watch=true;set.timeout=5;set.par=20;saveSet();saveSec('fp-abos',abos);persist();syncWatch(true);go('fav');1`); await sleep(1500); await app.ev('flushAll().then(()=>1)'); shot('v8');
+  sh('am force-stop ' + PKG); T('Update installiert', /Success/.test(adb('install', '-r', 'neu.apk'))); await start(); shot('v9-nach-update');
+  T('Gemerkte, Passwort, Gruppe, Listen-Link und Einstellungen sind noch da', await app.ev("SEC&&favs.length===3&&favs[0].pass==='geheim'&&favs[0].exp==='2027-05-01'&&abos.length===1&&abos[0].skip.length===1&&set.watch===true&&set.timeout===5&&set.par===20"), await app.ev('JSON.stringify([favs.length,abos.length,SEC,set.watch])'));
+  st.liste = [px('sauber'), px('anonym'), `${H}:30010`].join('\n'); T('Alte Liste laedt weiter: neuer da, weggefallener weg, geloeschter bleibt weg', await app.ev("aboLoad(abos[0]).then(()=>favs.map(f=>f.port).sort().join())") === [P.anonym, P.sauber, P.socks5_pw].sort().join(), await app.ev('JSON.stringify(favs.map(f=>[f.port,f.abo]))')); sh(`pm uninstall ${PKG}`);
 });
 const APK = want('echt') ? 'echt.apk' : 'neu.apk';
 T('Neue Version installiert', /Success/.test(adb('install', '-r', '-g', APK))); adb('logcat', '-c'); adb('logcat', '-b', 'crash', '-c'); await start(); shot('start'); await app.ev("set.autoUpd=false;saveSet();1");
@@ -76,6 +76,18 @@ if (want('test')) await step('Test und Antippen', async () => {
   T('Antippen waehrend des Tests', down > 24 && hits === down && await app.ev('!!run'), hits + ' von ' + down); shot('laeuft');
   // Viele gleichzeitig: Faeden und Speicher
   await app.ev('stopRun()'); await fertig(8000); await setList(Array.from({ length: 1200 }, (_, i) => px(i % 3 ? 'stumm' : 'langsam', 'http', 'v' + i + ':x'))); await app.ev('set.par=100;set.https=set.anon=set.tamper=true;startRun(list);1'); let mx = 0; for (let i = 0; i < 12; i++) { await sleep(1500); mx = Math.max(mx, +sh(`ls /proc/${pidOf()}/task | wc -l`)); } T('100 gleichzeitig ohne Absturz', !!pidOf() && await app.ev('run.done>200'), { faeden: mx, done: await app.ev('run.done'), pss: (/TOTAL(?: PSS:)?\s+(\d+)/.exec(sh('dumpsys meminfo ' + PKG)) || [])[1] }); await app.ev('stopRun()'); await fertig(8000); await app.ev('set.par=30;1');
+});
+
+if (want('anbieter')) await step('Plain Proxies verbinden', async () => {
+  await A.start(H); const pl = A.st; await app.ev(`favs=[];abos=[];saveSec('fp-abos',abos);persist();PLAIN.api='${A.base()}/api/user';go('fav');1`); await sleep(500); await tap('Verbinden'); await sleep(500); shot('anbieter1'); await tap('Konto verbinden'); await sleep(500);
+  await app.ev(`$('#pKey').value='falsch-falsch';document.querySelector('[data-act=plaingo]').click();1`); T('Falscher Schluessel', await until(() => app.ev("/Schlüssel stimmt nicht/.test($('#toast').textContent)"), 8000), await app.ev("$('#toast').textContent"));
+  await app.ev(`P.copy({text:'${A.KEY}'}).then(()=>1)`); await tap('Einfügen'); await sleep(800); T('Schluessel eingefuegt', await app.ev("$('#pKey').value") === A.KEY); await tap('Verbinden'); await until(() => app.ev("!!document.querySelector('[data-act=plainsave]')"), 10000); await sleep(600); shot('anbieter2');
+  T('Tarife werden gezeigt', /ISP Dedicated\s+noch 23 Tage\s+Residential\s+noch 5 Tage · noch 4,3 von 10 GB/.test(await app.ev("$('#sheet').innerText")), await app.ev("$('#sheet').innerText.slice(0,200)")); await app.ev("document.querySelector('[data-act=plainset][data-g=n][data-k=\"5\"]').click();document.querySelector('[data-act=plainsave]').click();1"); await until(() => app.ev('abos.length===1'), 15000); await sleep(800); await until(() => app.ev('!run&&!aboNew.length'), 40000); await sleep(800); shot('anbieter3');
+  T('13 Proxys geholt, alle funktionieren', await app.ev("favs.length===13&&favs.every(f=>f.st==='ok')"), await app.ev('JSON.stringify(favs.map(f=>[f.port,f.user,f.st,f.r&&f.r.error]))')); const g = pl.gen;
+  await app.ev('aboLoad(abos[0]).then(()=>1)'); T('Abgleichen erzeugt nichts Neues', pl.gen === g && await app.ev('favs.length===13')); await app.ev('aboSheet();1'); await sleep(600); shot('anbieter4'); await tap('Neue holen'); await sleep(1500); await until(() => app.ev('!run&&!aboNew.length'), 40000); T('Neue holen', pl.gen > g && await app.ev("favs.length===13&&favs.every(f=>f.st==='ok')"), pl.gen);
+  await app.ev(`document.querySelector('[data-act=plainedit]').click();document.querySelector('[data-act=plainset][data-k=socks5]').click();document.querySelector('[data-act=plainsave]').click();1`); await sleep(2500); await until(() => app.ev('!run&&!aboNew.length'), 40000); T('Umgestellt auf SOCKS5', await app.ev("favs.length===11&&favs.every(f=>f.type==='socks5'&&f.st==='ok')"), await app.ev('JSON.stringify(favs.map(f=>[f.type,f.port,f.st,f.r&&f.r.error]))'));
+  await app.ev("set.watch=true;saveSet();syncWatch(true);flushAll().then(()=>1)"); await sleep(1500); T('Eine Erinnerung je Tarif', noti().filter(x => /Tagen ab/.test(x)).length === 1 && noti().some(x => /Proxys laufen in 5 Tagen ab Plain Proxies · Residential, 5 Proxys/.test(x.replace(/\s+/g, ' '))), noti());
+  T('Schluessel liegt nirgends lesbar', !/FUCHSGEHEIM/.test(sh(`run-as ${PKG} grep -rl FUCHSGEHEIM . 2>/dev/null; echo ende`).replace('ende', '')) && !(await app.ev('JSON.stringify(localStorage)')).includes('FUCHSGEHEIM'), sh(`run-as ${PKG} grep -rl FUCHSGEHEIM . 2>&1`)); await start(); T('Nach Neustart der App noch verbunden', await app.ev(`abos.length===1&&abos[0].key==='${A.KEY}'&&favs.length===11`));
 });
 
 if (want('offline')) await step('Internet weg und wieder da', async () => { try {

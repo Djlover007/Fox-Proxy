@@ -1,31 +1,9 @@
 'use strict';
 // Windows-App (Electron) von aussen bedienen, gegen die Testwelt. Aufruf: DISPLAY=:99 NODE_PATH=<Ordner mit playwright-core> node test/desktop.js
-const { _electron } = require('playwright-core'), fs = require('fs'), path = require('path'), cp = require('child_process'), http = require('http');
-const W = require('./welt.js'), { st, P } = W, ROOT = path.join(__dirname, '..'), WIN = path.join(ROOT, 'windows'), TMP = require('os').tmpdir(), UD = process.env.UD || path.join(TMP, 'ud8'), SHOTS = process.env.SHOTS || path.join(TMP, 'shots'); fs.mkdirSync(SHOTS, { recursive: true });
-let DIR = '', bad = 0; const T = (n, c, x) => { console.log((c ? 'ok    ' : 'FEHLT ') + n + (x === undefined ? '' : '  | ' + (typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 500))); if (!c) bad++; };
-const sleep = ms => new Promise(r => setTimeout(r, ms)), errs = [];
-const px = (n, t = 'http', cred = '') => `${t === 'auto' ? '' : t + '://'}${cred ? cred + '@' : ''}127.0.0.1:${P[n] || n}`;
-async function launch(keep) {
-  if (!keep) fs.rmSync(UD, { recursive: true, force: true });
-  fs.mkdirSync(path.join(WIN, 'app'), { recursive: true });
-  for (const f of ['index.html', 'qrcode.js']) fs.copyFileSync(path.join(ROOT, f), path.join(WIN, 'app', f));
-  const EXE = process.env.FOX_EXE; // fertig gepackte App, sonst Electron aus node_modules
-  // Unter Linux gibt es hier keinen Schluesselbund: Speicher ohne echte Verschluesselung, bevor die App ihn das erste Mal liest
-  fs.writeFileSync(path.join(WIN, 'app', 'start-test.js'), "const { app, safeStorage } = require('electron'); app.whenReady().then(() => safeStorage.setUsePlainTextEncryption(true)); require('../main.js');\n");
-  const app = await _electron.launch({ executablePath: EXE || path.join(WIN, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', '--user-data-dir=' + UD, '--password-store=basic'].concat(EXE ? [] : [path.join(WIN, 'app', 'start-test.js')]), env: Object.assign({}, process.env, { NODE_EXTRA_CA_CERTS: W.ca(), http_proxy: '', https_proxy: '', HTTP_PROXY: '', HTTPS_PROXY: '' }) });
-  DIR = EXE ? await app.evaluate(({ app }) => app.getAppPath()) : WIN;
-  await app.evaluate(({ Notification }, [dir, C]) => {
-    const q = m => process.mainModule.require(m); Object.assign(q(dir + '/core.js').C, C);
-    global.NOTES = []; Notification.prototype.show = function () { global.NOTES.push(this.title + ' | ' + this.body); }; Notification.isSupported = () => true;
-    const f = global.fetch; global.fetch = (u, o) => (/raw\.githubusercontent\.com/.test(String(u)) ? f('http://localhost:8200/liste', o) : f(u, o));
-  }, [DIR, W.dienste()]);
-  const w = await app.firstWindow(); w.on('pageerror', e => errs.push(String(e))); w.on('console', m => { if (m.type() === 'error' && !/ERR_|Failed to load/.test(m.text())) errs.push(m.text()); });
-  await w.waitForTimeout(1500);
-  const ev = s => w.evaluate(s), until = async (s, ms = 30000) => { const e = Date.now() + ms; while (!(await ev(s))) { if (Date.now() > e) return false; await sleep(80); } return true; };
-  return { app, w, ev, until, notes: () => app.evaluate(() => global.NOTES.splice(0)), toast: () => ev("document.querySelector('#toast').textContent") };
-}
+const fs = require('fs'), path = require('path'), cp = require('child_process'), http = require('http');
+const W = require('./welt.js'), { st, P } = W, { launch, T, sleep, px, errs, SHOTS, TMP, ende } = require('./app.js');
 (async () => {
-  await W.start(); let a = await launch(), { app, w, ev, until, notes, toast } = a;
+  await W.start(); let a = await launch(), { app, w, ev, until, notes, toast, DIR } = a;
   const txt = () => ev("document.querySelector('#main').innerText");
   // ---- Test ueber die Oberflaeche ----
   await w.fill('#inp', [px('sauber'), px('offen'), px('anonym'), px('werbung'), px('mitm'), px('ohne_https'), px('socks5', 'socks5'), px('socks5_pw', 'socks5', 'bob:geheim'), px('socks4', 'socks4'), px('http_pw', 'http', 'bob:geh%25eim'), px('langsam', 'auto'), px(1)].join('\n'));
@@ -62,7 +40,7 @@ async function launch(keep) {
   await ev(`favs.filter(f=>f.grp==='Gesammelt').forEach((f,i)=>{f.port=30001+i;if(i)f.note='behalten'});persist();go('fav')`); await sleep(300); await w.click('[data-act=favtest]'); await until('!run'); T('Einmal tot: bleibt noch', await ev("favs.filter(f=>f.grp==='Gesammelt').length===2")); await w.click('[data-act=favtest]'); await until('!run'); T('Zweimal tot: verschwindet, mit Notiz bleibt er', await ev("(g=>g.length===1&&g[0].note==='behalten')(favs.filter(f=>f.grp==='Gesammelt'))"), await toast());
   await w.click('[data-act=favdead]'); await sleep(300); await w.screenshot({ path: SHOTS + '/d4.png' }); await w.click('[data-act=favdead2]'); T('Tote entfernen mit Rueckfrage', await ev("!favs.some(f=>f.st==='bad')"), await toast());
   // ---- Listen-Abo ----
-  st.liste = [`127.0.0.1:${P.sauber}`, `127.0.0.1:${P.http_pw}:bob:geh%eim`, '127.0.0.1:30009'].join('\n'); await ev('favs=[];list=[];persist();render()'); await sleep(200); await w.click('[data-act=abosheet]'); await sleep(200); await w.click('[data-act=aboedit]'); await sleep(200);
+  st.liste = [`127.0.0.1:${P.sauber}`, `127.0.0.1:${P.http_pw}:bob:geh%eim`, '127.0.0.1:30009'].join('\n'); await ev('favs=[];list=[];persist();render()'); await sleep(200); await w.click('[data-act=aboadd]'); await sleep(200); await w.click('[data-act=aboedit]'); await sleep(200);
   await w.fill('#aUrl', 'http://localhost:8200/liste?token=abc'); await w.fill('#aName', 'Anbieter'); await w.click('[data-act=aboset][data-k=http]'); await w.screenshot({ path: SHOTS + '/d5.png' }); await w.click('[data-act=abosave]'); await until('abos.length===1'); T('Abo angelegt, Proxys in eigener Gruppe', await ev("favs.length===3&&favs.every(f=>f.grp==='Anbieter'&&f.abo===abos[0].id)"), await toast());
   await sleep(300); await until('!run'); T('Neue gleich getestet', await ev("favs.map(f=>f.st).join()==='ok,ok,bad'"), await ev('JSON.stringify(favs.map(f=>[f.port,f.st,f.r&&f.r.error]))')); await w.screenshot({ path: SHOTS + '/d6.png' });
   st.liste = JSON.stringify({ results: [{ proxy_address: '127.0.0.1', port: P.sauber }, { ip: '127.0.0.1', port: P.socks5, protocol: 'socks5' }, { host: '127.0.0.1', port: P.socks5_pw, type: 'SOCKS5', username: 'bob', password: 'geheim' }] }); await ev(`favs.find(f=>f.port===${P.http_pw}).note='wichtig';abos[0].last=0;abos[0].tried=0;aboDue();0`); await until('favs.length===4&&!run&&!aboNew.length'); await sleep(600); await until('!run');
@@ -90,5 +68,5 @@ async function launch(keep) {
   T('Keine Fehler in der Oberflaeche', !errs.length, errs);
   // ---- Neustart: alles noch da, auch verschluesselt ----
   await ev('abos=[{id:"a1",name:"Geheim",url:"http://localhost:8200/liste?token=GEHEIMTOKEN",type:"http",every:6,test:false,last:Date.now()}];saveSec("fp-abos",abos);flushAll()'); await sleep(500); await app.evaluate(({ app }) => app.exit(0)).catch(() => {}); a = await launch(true); T('Neustart: Gemerkte und Abos da', await a.ev("favs.length===3&&abos.length===1&&SEC&&!localStorage.getItem('fp-abos')&&!/nicht lesbar/.test($('#toast').textContent)"), await a.ev("JSON.stringify([favs.length,abos.length,SEC,localStorage.getItem('fp-abos'),$('#toast').textContent])")); await a.app.evaluate(({ app }) => app.exit(0)).catch(() => {});
-  console.log(bad ? '\n' + bad + ' FEHLER' : '\nalles ok'); process.exit(bad ? 1 : 0);
+  ende();
 })().catch(e => { console.log('ABBRUCH', e, errs); process.exit(1); });

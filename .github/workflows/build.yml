@@ -24,7 +24,7 @@ jobs:
           java-version: 17
       - name: Web-Dateien vorbereiten
         run: |
-          mkdir -p www && cp index.html www/index.html && cp qrcode.js www/qrcode.js
+          mkdir -p www && cp index.html qrcode.js finder.js www/
           sed -i "s#__REPO__#${{ github.repository }}#" www/index.html
       - run: npm install
       - run: npx cap add android
@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p windows/app
-          cp index.html qrcode.js windows/app/
+          cp index.html qrcode.js finder.js windows/app/
           sed -i "s#__REPO__#${{ github.repository }}#" windows/app/index.html
           cd windows && node -e "const f='package.json',p=require('./'+f);p.version='1.${{ github.run_number }}.0';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
       - name: Abhängigkeiten installieren

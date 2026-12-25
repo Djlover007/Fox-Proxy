@@ -630,6 +630,12 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
         bg(call, (c, h) -> new JSONObject().put("text", ProxyCore.fetch(call.getString("url", ""), 20000, 8 * 1024 * 1024)));
     }
 
+    /** Abfrage bei der Schnittstelle eines Anbieters (z. B. Plain Proxies) */
+    @PluginMethod
+    public void api(PluginCall call) {
+        bg(call, (c, h) -> ProxyCore.api(call.getString("url", ""), call.getString("method", "GET"), call.getObject("headers", new JSObject()), call.getString("body", "")));
+    }
+
     // ------------------------------------------------------------ Kleinkram
 
     @PluginMethod

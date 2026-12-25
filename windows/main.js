@@ -128,6 +128,18 @@ ipcMain.handle('proxy:runAck', ok(a => { if (runner.cur && !testing() && runner.
 ipcMain.handle('proxy:speed', ok(a => core.speed(new core.Ctx(), core.px(a), Number(a.bytes) || 1000000, !!a.plain)));
 ipcMain.handle('proxy:myIp', ok(async () => { const c = new core.Ctx(), e = await core.environment(c); c.stop(); return { ip: e.ip, online: e.online }; }));
 ipcMain.handle('proxy:fetchText', ok(async a => ({ text: await getText(String(a.url || ''), 20000, 8 * 1048576) })));
+/** Schnittstelle eines Anbieters: folgt keiner Weiterleitung, damit der Schluessel nur dort ankommt, wo er hingehoert */
+ipcMain.handle('proxy:api', ok(async a => {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 40000);
+  try {
+    const r = await fetch(String(a.url || ''), { method: a.method === 'POST' ? 'POST' : 'GET', headers: Object.assign({ 'User-Agent': 'FoxProxy (Windows)' }, a.headers), body: a.body || undefined, redirect: 'manual', signal: ctl.signal });
+    return { status: r.status, text: (await r.text()).slice(0, 8 * 1048576) };
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('Zeitüberschreitung');
+    if (/fetch failed/i.test(String(e.message))) throw new Error('Keine Verbindung zur Seite');
+    throw e;
+  } finally { clearTimeout(t); }
+}));
 ipcMain.handle('proxy:clip', ok(async () => ({ text: String((await clipboard.readText()) || '') })));
 ipcMain.handle('proxy:copy', ok(async a => { await clipboard.writeText(String(a.text || '')); return {}; }));
 ipcMain.handle('proxy:shareText', ok(async a => { await clipboard.writeText(String(a.text || '')); return { copied: true }; }));
@@ -245,7 +257,7 @@ function checkExpiry() {
     const k = x.key + '|' + x.exp;
     if (!step || told[k] === step) continue;
     told[k] = step; ch = true;
-    notify(d < 0 ? 'Proxy abgelaufen' : d === 0 ? 'Proxy läuft heute ab' : d === 1 ? 'Proxy läuft morgen ab' : 'Proxy läuft in ' + d + ' Tagen ab', x.name + (x.note ? ' · ' + x.note : ''));
+    notify(d < 0 ? (x.many ? 'Proxys' : 'Proxy') + ' abgelaufen' : (x.many ? 'Proxys laufen ' : 'Proxy läuft ') + (d === 0 ? 'heute ab' : d === 1 ? 'morgen ab' : 'in ' + d + ' Tagen ab'), x.name + (x.note ? ' · ' + x.note : ''));
   }
   if (ch) saveWatch();
 }

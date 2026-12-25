@@ -33,13 +33,14 @@ async function check(ctx, list, o) {
     const r = res[x.key]; if (!r) continue;
     const p = prev[x.key], wasOk = p && (p.t || 0) >= (x.lastT || 0) ? p.ok !== false : x.lastOk !== false;
     if (r.ok === wasOk || x.quiet) continue;
-    if (r.ok) { up.push(x.host + ':' + x.port); continue; }
+    const name = x.host + ':' + x.port + (x.tag || '');
+    if (r.ok) { up.push(name); continue; }
     const abo = x.abo && (o.abos || []).find(a => a.id === x.abo);
     if (abo && o.getText) { // Anbieter hat den Proxy ausgetauscht: kein Grund fuer Alarm
       if (!(abo.id in lists)) lists[abo.id] = await o.getText(abo.url).catch(() => '');
       if (lists[abo.id].length > 6 && !lists[abo.id].includes(x.host)) { r.gone = true; continue; }
     }
-    down.push(x.host + ':' + x.port);
+    down.push(name);
   }
   return { offline, res, down, up };
 }

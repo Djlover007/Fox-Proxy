@@ -248,6 +248,7 @@ input[type=date]{width:100%;border:0;border-radius:12px;background:var(--surface
 <div class="toast" id="toast" role="status"></div>
 
 <script src="qrcode.js"></script>
+<script src="finder.js"></script>
 <script>
 'use strict';
 /* ================= Grundlagen ================= */
@@ -323,28 +324,15 @@ var flt={st:'all',sort:'ping',cc:'',https:false,anon:false,max:0}, shown=150;
 var sel={}, selMode=false;
 function selCount(){return list.filter(function(x){return sel[keyOf(x)];}).length;}
 
-/* ================= Proxys erkennen ================= */
-var TYPES={http:'http',https:'http',socks:'socks5',socks5:'socks5',socks5h:'socks5',socks4:'socks4',socks4a:'socks4'};
-var TNAME={auto:'Auto',http:'HTTP',socks4:'SOCKS4',socks5:'SOCKS5'};
-function keyOf(p){return p.host.toLowerCase()+':'+p.port+(p.user?'@'+p.user:'');}
-function parse(text,defType){
-  var out=[],seen={};
-  String(text||'').split(/\r?\n/).forEach(function(line){
-    line=line.trim();if(!line||/^[#;\/]/.test(line))return;
-    var m=line.match(/^(?:([a-z0-9]+):\/\/)?(?:([^:@\s\/]+):([^@\s]*)@)?(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.\-]*)[:\s,;\t]+(\d{1,5})(?::([^:\s,;]+):([^\s,;]+))?/i);
-    if(!m){var f=line.match(/(\d{1,3}(?:\.\d{1,3}){3})[:\s,;\t]+(\d{2,5})/);if(!f)return;m=[f[0],'','','',f[1],f[2]];}
-    var port=+m[5];if(!port||port>65535)return;
-    var host=m[4].replace(/^\[|\]$/g,'');
-    if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(host)&&!/:/.test(host)&&!/\.[a-z]{2,}$/i.test(host))return;
-    var t=TYPES[(m[1]||'').toLowerCase()];
-    if(!t){var w=line.toLowerCase().match(/\b(socks5|socks4|https?)\b/);t=w?TYPES[w[1]]:defType;}
-    var us=m[2]||m[6]||'',pw=m[2]?(m[3]||''):(m[7]||'');
-    if(m[1]&&m[2]){try{var u2=decodeURIComponent(us),p2=decodeURIComponent(pw);us=u2;pw=p2;}catch(e){}}
-    var p={type:t||'auto',host:host,port:port,user:us,pass:pw,st:'wait',r:null};
-    var k=keyOf(p);if(seen[k])return;seen[k]=1;out.push(p);
-  });
-  return out;
-}
+/* ================= Proxys erkennen (macht finder.js) ================= */
+var TYPES=FoxFinder.types,TNAME={auto:'Auto',http:'HTTP',socks4:'SOCKS4',socks5:'SOCKS5'};
+var keyOf=FoxFinder.key;
+function prep(l){l.forEach(function(x){x.st='wait';x.r=null;delete x.q;delete x.mask;});return l;}
+function parse(t,defType){return prep(FoxFinder.text(t,{type:defType}));}
+/** Textliste oder JSON (Felder wie ip/host und port, irgendwo in der Antwort) */
+function parseAny(t,defType){return prep(FoxFinder.any(t,{type:defType}));}
+/* Bei vielen Anbietern ist die Adresse immer gleich, erst die Sitzung macht daraus verschiedene Proxys */
+function sess(x){var m=/(?:session|sessid|sid)[-_=]?([a-z0-9]{3,})/i.exec((x.user||'')+'|'+(x.pass||''));return m?' #'+m[1].slice(0,8):'';}
 function fmt(p,how){
   how=how||set.fmt;
   var t=(p.r&&p.r.type)||(p.type!=='auto'?p.type:'http');
@@ -416,7 +404,7 @@ function table(rows,src,st){
   return '<div class="twrap" data-key="tab"><table class="tb"><thead><tr>'+COLS.map(function(c){var act=st.sort===c[0],up=!DESC[c[0]]!==!!st.rev;
       return '<th'+(c[2]?' class="n"':'')+(act?' aria-sort="'+(up?'ascending':'descending')+'"':'')+'><button data-act="sortby" data-l="'+src+'" data-k="'+c[0]+'">'+c[1]+(act?(up?' ↑':' ↓'):'')+'</button></th>';}).join('')+(fav?'<th><button disabled>Notiz</button></th>':'')+'</tr></thead><tbody>'+
     rows.map(function(o){var x=o.x,r=x.r||{},ok=x.st==='ok',sc=score(x),kx=keyOf(x),d='<td class="n">–</td>',e='<td>–</td>',chk=on&&sel[kx];
-      return '<tr data-key="'+esc(kx)+'" class="'+(chk?'on':'')+'" data-act="'+(on?'pick':'open')+'"'+where(x,src,o.i)+'><td><button class="hb"><span class="dot '+x.st+'"></span>'+esc(x.host+':'+x.port)+(x.user?' 🔒':'')+'</button></td>'+
+      return '<tr data-key="'+esc(kx)+'" class="'+(chk?'on':'')+'" data-act="'+(on?'pick':'open')+'"'+where(x,src,o.i)+'><td><button class="hb"><span class="dot '+x.st+'"></span>'+esc(x.host+':'+x.port)+(x.user?' 🔒'+esc(sess(x)):'')+'</button></td>'+
         (ok?'<td class="n"><b>'+sc+'</b></td><td class="n">'+num(r.ms)+' ms</td>'+(r.speed?'<td class="n">'+(r.speed.ok?spd(r.speed.kbs):'✗')+'</td>':d)+'<td>'+(r.country?flag(r.cc)+' '+esc(r.country):'–')+'</td><td>'+(KNAME[r.kind]||'–')+'</td>'
           :'<td colspan="5" style="color:var(--muted)">'+esc(x.st==='bad'?(r.error||'Geht nicht'):x.st==='run'?'Wird getestet …':'Noch nicht getestet')+'</td>')+
         '<td>'+esc(TNAME[(ok&&r.type)||x.type]||'')+'</td>'+
@@ -515,7 +503,7 @@ function finish(state){
   if(state==='stop')toast('Test gestoppt.'+cl);
   else if(state==='offline')toast('Abgebrochen: Seit 10 Minuten kein Internet.',7000);
   else if(me.goal)toast((me.hits.length>=me.goal.n?me.goal.n+' gute Proxys gefunden.':'Alle Listen durch: '+me.hits.length+' gute gefunden.')+cl,5000);
-  else if(me.quiet)toast('Abo geprüft: '+num(me.ok)+' von '+num(me.done)+' neuen Proxys funktionieren.',5000);
+  else if(me.quiet)toast('Neue Proxys geprüft: '+num(me.ok)+' von '+num(me.done)+' funktionieren.',5000);
   else toast('Fertig: '+num(me.ok)+' von '+num(me.done)+' funktionieren.'+cl,5000);
   aboTest();
 }
@@ -633,7 +621,7 @@ function renderTest(){
     '<button class="btn wide" data-act="colsheet"'+(run?' disabled':'')+'>'+ic('redo')+'Gute automatisch sammeln</button>'+
     '<div class="tools"><button class="btn sm" data-act="paste">'+ic('paste')+'Einfügen</button><button class="btn sm" data-act="file">'+ic('file')+'Aus Datei</button>'+
     '<button class="btn sm" data-act="urlsheet">'+ic('link')+'Aus Link</button><button class="btn sm" data-act="takefav">'+ic('star')+'Gemerkte</button></div>'+
-    '<button class="btn sm" data-act="ownsheet">'+ic('bolt')+'Eigenen Proxy eintragen</button>'+
+    '<button class="btn sm" data-act="ownsheet">'+ic('bolt')+'Eigenen Proxy eintragen</button><button class="btn sm" data-act="'+(abos.length?'abosheet':'aboadd')+'">'+ic('link')+'Von meinem Anbieter holen</button>'+
     '<p class="lbl" style="margin:4px 0 0">Typ, wenn in der Zeile keiner steht</p><div class="chips">'+
     ['auto','http','socks4','socks5'].map(function(k){return '<button class="chip" data-act="type" data-k="'+k+'" aria-pressed="'+(set.type===k)+'">'+TNAME[k]+'</button>';}).join('')+'</div>'+
     '<small class="hint">Auto probiert HTTP, SOCKS5 und SOCKS4 gleichzeitig und nimmt, was antwortet.</small></div>';
@@ -676,9 +664,9 @@ function card(x,i,src){
   }else if(x.st==='run'){sub='Wird getestet …';}
   else{sub='Noch nicht getestet'+(x.type!=='auto'?' · '+TNAME[x.type]:'');}
   var on=src==='res'&&selMode,chk=on&&sel[keyOf(x)];
-  return '<button data-key="'+esc(keyOf(x))+'" class="pc'+(chk?' on':'')+'" data-act="'+(on?'pick':'open')+'"'+where(x,src,i)+'>'+(on?'<span class="ck">'+ic('check')+'</span>':'<span class="dot '+x.st+'"></span>')+'<div class="tx"><b>'+esc(x.host+':'+x.port)+(x.user?' 🔒':'')+'</b><small>'+esc(sub)+'</small>'+(tags?'<div class="tags">'+tags+'</div>':'')+(src==='fav'?metaLine(x)+spark(x.hist,150,26):'')+'</div>'+right+'</button>';
+  return '<button data-key="'+esc(keyOf(x))+'" class="pc'+(chk?' on':'')+'" data-act="'+(on?'pick':'open')+'"'+where(x,src,i)+'>'+(on?'<span class="ck">'+ic('check')+'</span>':'<span class="dot '+x.st+'"></span>')+'<div class="tx"><b>'+esc(x.host+':'+x.port)+(x.user?' 🔒':'')+'</b><small>'+(src==='res'&&sess(x)?esc(sess(x).trim())+' · ':'')+esc(sub)+'</small>'+(tags?'<div class="tags">'+tags+'</div>':'')+(src==='fav'?metaLine(x)+spark(x.hist,150,26):'')+'</div>'+right+'</button>';
 }
-function metaLine(x){var d=expDays(x),t=[x.grp,x.note].filter(Boolean).map(esc);if(d!=null)t.push('<span'+(d<=3?' style="color:var(--bad);font-weight:700"':'')+'>'+expTxt(x)+'</span>');return t.length?'<small class="meta">'+t.join(' · ')+'</small>':'';}
+function metaLine(x){var d=expDays(x),t=[x.grp,sess(x).trim(),x.note].filter(Boolean).map(esc);if(d!=null)t.push('<span'+(d<=3?' style="color:var(--bad);font-weight:700"':'')+'>'+expTxt(x)+'</span>');return t.length?'<small class="meta">'+t.join(' · ')+'</small>':'';}
 function filtered(){
   var a=list.map(function(x,i){return {x:x,i:i};}).filter(function(o){
     var x=o.x,r=x.r||{};
@@ -738,7 +726,7 @@ function favRows(){return sortRows(favs.map(function(x,i){return {x:x,i:i};}).fi
 function renderFav(){
   var gs=groups();if(favG&&!gs.some(function(g){return g[0]===favG;}))favG='';
   var h='<div class="view'+(wide()?' wide':'')+'">';
-  var aboH='<div class="srow line" data-key="abo"><div><b>Listen-Abos</b><br><small>'+(abos.length?abos.map(function(a){return esc(a.name)+(a.err?' ⚠':'');}).join(', '):'Link vom Anbieter: neue Proxys kommen von selbst dazu')+'</small></div><button class="btn sm" data-act="abosheet">'+ic('link')+(abos.length?'Ansehen':'Einrichten')+'</button></div>';
+  var aboH='<div class="srow line" data-key="abo"><div><b>Meine Anbieter</b><br><small>'+(abos.length?abos.map(function(a){return esc(a.name)+(a.err?' ⚠':'');}).join(', '):'Proxys gekauft? Fox Proxy holt sie direkt bei deinem Anbieter')+'</small></div><button class="btn sm" data-act="'+(abos.length?'abosheet':'aboadd')+'">'+ic('link')+(abos.length?'Ansehen':'Verbinden')+'</button></div>';
   if(!favs.length){
     paint(h+'<div class="empty" data-key="empty"><svg viewBox="0 0 112 108"><use href="#fox"/></svg><b>Noch nichts gemerkt</b><span>Tippe in den Ergebnissen auf einen Proxy und dann auf „Merken“. So hast du deine guten Proxys immer griffbereit.</span></div>'+aboH+'</div>');return;
   }
@@ -775,7 +763,7 @@ function detail(x,src,i){
   if(score(x)!=null)kv('Punkte',score(x)+' von 100');
   if(x.st==='bad')kv('Grund',esc(r.error||'–'));
   kv('Typ',esc(TNAME[r.type||x.type]||x.type)+(x.type==='auto'&&r.type?' (erkannt)':''));
-  if(x.user)kv('Anmeldung',esc(x.user)+' / ••••');
+  if(x.user)kv('Anmeldung',esc(x.user)+' / ••••');if(x.plan&&planOf(x))kv('Tarif',esc(planOf(x)));
   if(r.ms)kv('Antwortzeit',num(r.ms)+' ms');
   if(r.connectMs!=null)kv('Verbindung',num(r.connectMs)+' ms');
   if(r.ip)kv('Ausgangs-IP','<span class="mono">'+esc(r.ip)+'</span>');
@@ -842,6 +830,7 @@ function qrSheet(x){
 function handleShared(t){
   t=String(t||'');if(/^\s*\{\s*"app"\s*:\s*"fox-proxy"/.test(t)){bakRead(t);return;}
   var n=parse(t,set.type).length;
+  if(!n&&linkIn(t))return;
   if(!n){toast('Im geteilten Text habe ich keine Proxys gefunden.');return;}
   closeSheet();if(tab!=='test')go('test');addText(t);
 }
@@ -856,59 +845,56 @@ function editFav(x){
 }
 async function saveEdit(k){
   var f=favs.filter(function(q){return keyOf(q)===k;})[0];if(!f)return;
-  f.grp=$('#eG').value.trim();f.note=$('#eN').value.trim();f.exp=$('#eE').value||'';
+  f.grp=$('#eG').value.trim();f.note=$('#eN').value.trim();var ex=$('#eE').value||'';if(ex!==(f.exp||'')){f.exp=ex;delete f.expA;}
   list.forEach(function(x){if(keyOf(x)===k){x.grp=f.grp;x.note=f.note;x.exp=f.exp;}});
   persist();closeSheet();render();toast('Gespeichert.');
   if(f.exp&&P){try{await P.notifyPerm({ask:true});}catch(e){}}
   syncWatch(false);
 }
-/* ---- Listen-Abo: Link des Anbieters, neue Proxys kommen von selbst ---- */
+/* ================= Meine Anbieter: Link zur Liste oder Konto bei Plain Proxies ================= */
 var aboBusy={},aboNew=[];
 function aboOf(id){return abos.filter(function(a){return a.id===id;})[0];}
 function ago(t){var m=Math.round((Date.now()-t)/6e4);return m<1?'gerade eben':m<60?'vor '+m+' Min.':m<2880?'vor '+Math.round(m/60)+' Std.':'vor '+Math.round(m/1440)+' Tagen';}
-/** Textliste oder JSON (Felder wie ip/host und port, irgendwo in der Antwort) */
-function parseAny(t,defType){
-  t=String(t||'').trim();var j=null,out=[],lines=[],seen={};
-  if(/^[\[{]/.test(t))try{j=JSON.parse(t);}catch(e){}
-  if(!j)return parse(t,defType);
-  function add(x){var k=keyOf(x);if(!seen[k]){seen[k]=1;out.push(x);}}
-  (function walk(o,d){
-    if(typeof o==='string'){lines.push(o);return;}
-    if(!o||typeof o!=='object'||d>6)return;
-    if(Array.isArray(o)){o.forEach(function(q){walk(q,d+1);});return;}
-    var h=o.ip||o.host||o.proxy_address||o.address||o.server||o.hostname,p=Number(o.port||o.http_port||o.socks5_port),m;
-    if(typeof h==='string'){
-      h=h.trim().replace(/^[a-z0-9]+:\/\//i,'');m=/^([^:]+):(\d+)$/.exec(h);if(m){h=m[1];p=p||+m[2];}h=h.replace(/^\[|\]$/g,'');
-      if(p>0&&p<65536&&/^[a-z0-9.:_-]+$/i.test(h)){
-        add({type:TYPES[String(o.protocol||o.type||o.scheme||[].concat(o.protocols||'')[0]).toLowerCase()]||(o.socks5_port&&!o.port&&!o.http_port?'socks5':defType),host:h,port:p,
-          user:String(o.username||o.user||o.login||''),pass:String(o.password||o.pass||''),st:'wait',r:null});return;}
-    }
-    Object.keys(o).forEach(function(k){if(o[k]&&typeof o[k]==='object')walk(o[k],d+1);});
-  })(j,0);
-  parse(lines.join('\n'),defType).forEach(add);
-  return out;
-}
-async function aboLoad(a){
+/* Selbst etwas dazu eingetragen? Dann verschwindet er nie von allein */
+function mine(f){return !!f.note||(!!f.exp&&!f.expA);}
+/** Proxys beim Anbieter holen und abgleichen; fresh: dort neue erzeugen, statt die vorhandenen zu behalten */
+async function aboLoad(a,fresh){
   if(aboBusy[a.id])return null;aboBusy[a.id]=1;
   var res={neu:0,weg:0};
   try{
-    var skip=a.skip||[],items=parseAny((await P.fetchText({url:a.url})).text,a.type).filter(function(x){return skip.indexOf(keyOf(x))<0;}).slice(0,500);
+    var skip=a.skip||[],items=(a.kind==='plain'?await plainLoad(a,fresh):parseAny((await P.fetchText({url:a.url})).text,a.type)).filter(function(x){return skip.indexOf(keyOf(x))<0;}).slice(0,500);
     if(!items.length)throw new Error('Keine Proxys in der Liste');
     if(!aboOf(a.id)&&!a.fresh)return null; // inzwischen gelöscht
-    var now={},have={};items.forEach(function(x){now[keyOf(x)]=x;});
-    favs=favs.filter(function(f){
-      var k=keyOf(f),n=now[k];
-      if(n&&f.abo===a.id){if(n.pass)f.pass=n.pass;}
-      else if(f.abo===a.id){if(f.note||f.exp)f.abo='';else{res.weg++;return false;}}
-      have[k]=1;return true;});
-    items.forEach(function(x){if(have[keyOf(x)])return;x.grp=a.name;x.abo=a.id;favs.push(x);res.neu++;if(a.test)aboNew.push(keyOf(x));});
+    aboTake(a,items,res);
     a.last=a.tried=Date.now();a.n=items.length;delete a.err;
-  }catch(e){a.tried=Date.now();a.err=errText(e).slice(0,80);res.err=a.err;}
+  }catch(e){a.tried=Date.now();a.err=errText(e).slice(0,140);res.err=a.err;}
   finally{delete aboBusy[a.id];}
-  if(aboOf(a.id)){saveSec('fp-abos',abos);if(res.neu||res.weg){persist();syncWatch(false);}later();}
+  if(aboOf(a.id)){saveSec('fp-abos',abos);if(res.neu||res.weg||res.ch){persist();syncWatch(false);}later();}
   return res;
 }
-function aboTest(){ // neue Proxys aus Abos gleich prüfen, sobald kein anderer Test läuft
+/* Liste des Anbieters mit den gemerkten abgleichen */
+function aboTake(a,items,res){
+  var now={},have={};items.forEach(function(x){now[keyOf(x)]=x;});
+  favs=favs.filter(function(f){
+    var k=keyOf(f),n=now[k];
+    if(f.abo===a.id){
+      if(!n){if(!mine(f)){res.weg++;return false;}f.abo='';delete f.plan;delete f.expA;res.ch=1;}
+      else{
+        var tn=n.type!=='auto'&&n.type!==f.type;
+        if((n.pass&&n.pass!==f.pass)||tn){if(n.pass)f.pass=n.pass;if(tn)f.type=n.type;f.st='wait';f.r=null;res.ch=1;if(a.test)aboNew.push(k);}
+        if((f.expA||!f.exp)&&(n.exp||'')!==(f.exp||'')){res.ch=1;f.exp=n.exp||'';if(f.exp)f.expA=1;else delete f.expA;}
+        if(n.plan)f.plan=n.plan;
+      }
+    }
+    have[k]=1;return true;});
+  items.forEach(function(x){
+    var k=keyOf(x);if(have[k])return;have[k]=1;
+    var f={type:x.type,host:x.host,port:x.port,user:x.user||'',pass:x.pass||'',st:'wait',r:null,grp:a.name,abo:a.id};
+    if(x.exp){f.exp=x.exp;f.expA=1;}
+    if(x.plan)f.plan=x.plan;
+    favs.push(f);res.neu++;if(a.test)aboNew.push(k);});
+}
+function aboTest(){ // neue Proxys gleich prüfen, sobald kein anderer Test läuft
   if(run||!aboNew.length)return;
   var want={};aboNew.forEach(function(k){want[k]=1;});aboNew=[];
   var its=favs.filter(function(f){return want[keyOf(f)]&&f.st==='wait';});
@@ -920,19 +906,207 @@ async function aboDue(){
     if(Date.now()-(a.last||0)>=a.every*36e5&&Date.now()-(a.tried||0)>=(a.err?18e5:0))await aboLoad(a);}
   aboTest();
 }
-function aboSheet(){
-  openSheet('<h3>Listen-Abos</h3><p class="hint" style="margin:0">Dein Anbieter gibt dir einen Link zu deiner Proxy-Liste? Fox Proxy lädt ihn regelmäßig neu: Neue Proxys kommen dazu, weggefallene verschwinden.</p>'+
-    abos.map(function(a){var n=favs.filter(function(f){return f.abo===a.id;}).length;
-      return '<div class="srow"><b>'+esc(a.name)+'</b><small>'+num(n)+' Proxys'+(a.last?' · geladen '+ago(a.last):'')+' · alle '+a.every+' Std.</small>'+(a.err?'<small style="color:var(--bad)">Letzter Versuch: '+esc(a.err)+'</small>':'')+
-        '<div class="row"><button class="btn sm" data-act="aboload" data-k="'+a.id+'">'+ic('redo')+'Jetzt laden</button><button class="btn sm" data-act="aboedit" data-k="'+a.id+'">'+ic('edit')+'Ändern</button><button class="btn sm" data-act="abodel" data-k="'+a.id+'" aria-label="Abo löschen">'+ic('trash')+'</button></div></div>';}).join('')+
-    '<button class="btn pri wide" data-act="aboedit" data-k="">'+ic('link')+'Neues Abo</button><button class="btn wide" data-act="close">Schließen</button>');
+
+/* ---- Plain Proxies: offizielle Schnittstelle, beschrieben unter docs.plainproxies.com ---- */
+var PLAIN={api:'https://dashboard.plainproxies.com/api/user',keys:'https://dashboard.plainproxies.com/account/api-keys',home:'https://dashboard.plainproxies.com/',re:/(^|\.)plainproxies\.com$/i};
+var PNAME={datacenter:'Datacenter',residential:'Residential',isp:'ISP',ipv6:'IPv6',unlimited:'Unlimited Residential'};
+function plainOpt(o){o=o||{};return {n:[1,5,10,25,50,100].indexOf(+o.n)>=0?+o.n:10,cc:/^[A-Z]{2}$/.test(o.cc)?o.cc:'',ses:o.ses==='rotating'?'rotating':'sticky',prot:o.prot==='socks5'?'socks5':'http',off:(Array.isArray(o.off)?o.off:[]).filter(function(k){return typeof k==='string';}).slice(0,100)};}
+function planName(p){return (PNAME[p.type]||p.type||'Tarif')+(p.type==='isp'&&p.solo?' Dedicated':'')+(p.tail?' (…'+p.tail+')':'');}
+function planOf(x){var a=aboOf(x.abo),p=a&&(a.plans||[]).filter(function(q){return q.id===x.plan;})[0];return p?planName(p):'';}
+function planInfo(p){
+  if(!p.on)return 'nicht aktiv';
+  function z(v){return (Math.round(v*10)/10).toLocaleString('de-DE');}
+  var t=[];if(p.exp)t.push(p.auto?'verlängert sich am '+p.exp.split('-').reverse().join('.'):expTxt(p));
+  if(p.left!=null)t.push('noch '+z(p.left)+' von '+z(p.total)+' '+p.unit);
+  return t.join(' · ')||'aktiv';
 }
+/* Erzeugte Proxys (Sitzungen) oder feste eigene IPs? */
+function planGen(p){return !(p.type==='isp'&&p.solo);}
+async function plainCall(key,path,body){
+  var h={'X-API-KEY':key,'Accept':'application/json'},j=null;if(body)h['Content-Type']='application/json';
+  var r=await P.api({url:PLAIN.api+path,method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):''});
+  try{j=JSON.parse(r.text);}catch(e){}
+  if(r.status>=200&&r.status<300&&j&&j.success!==false)return j.data==null?{}:j.data;
+  var er=(j&&j.error)||{},m=String(er.message||(j&&j.message)||er.code||'').slice(0,90);
+  var e=new Error(r.status===401?'Der Schlüssel stimmt nicht oder wurde gelöscht':er.code==='ACCOUNT_SUSPENDED'?'Plain Proxies hat dein Konto gesperrt, bitte dort nachfragen':r.status===429?'Zu viele Abfragen, bitte in einer Minute nochmal':
+    r.status>=500?'Plain Proxies hat gerade eine Störung ('+r.status+')':j&&m?'Plain Proxies meldet „'+m.replace(/[.\s]+$/,'')+'“':'Plain Proxies gibt gerade keine Auskunft ('+r.status+')');
+  e.code=r.status;throw e;
+}
+async function plainPlans(key){
+  var d=await plainCall(key,'/plans?per_page=100&include=credentials,traffic,subscription'),l=Array.isArray(d)?d:(d.sub_users||[]).concat((d.unlimited_accounts||[]).map(function(u){return Object.assign({},u,{type:'unlimited'});})),ty={};
+  l=l.filter(function(p){return p&&p.uuid;}).map(function(p){
+    var s=p.subscription,t=p.traffic,c=p.credentials||{};ty[p.type]=(ty[p.type]||0)+1;
+    return {id:String(p.uuid),type:String(p.type||''),solo:p.proxy_type==='dedicated'?1:0,on:p.status==='active'&&p.is_enabled!==false?1:0,exp:FoxFinder.day(p.expires_at),
+      auto:s&&/^(active|trialing)$/i.test(s.status||'')&&!s.has_scheduled_cancellation?1:0, // Abo verlängert sich: keine Ablauf-Warnung
+      user:String(c.username||p.name||p.username||''),pass:String(c.password||''),left:t&&t.remaining!=null&&+t.total>0?+t.remaining:null,total:t?+t.total||0:0,unit:String((t&&t.unit)||'GB').slice(0,4),
+      host:String((p.server&&p.server.hostname)||''),set:p.settings||null};
+  });
+  l.forEach(function(p){if(ty[p.type]>1)p.tail=(p.user||p.id).slice(-4);});
+  return l;
+}
+function planSlim(p){return {id:p.id,type:p.type,solo:p.solo,on:p.on,exp:p.exp,auto:p.auto,left:p.left,total:p.total,unit:p.unit,tail:p.tail||''};}
+function planFavs(a,p){return favs.filter(function(f){return f.abo===a.id&&f.plan===p.id;}).map(function(f){return {type:f.type,host:f.host,port:f.port,user:f.user,pass:f.pass};});}
+async function plainLoad(a,fresh){
+  var ps=await plainPlans(a.key),act=ps.filter(function(p){return p.on&&a.opt.off.indexOf(p.id)<0;}),items=[],seen={},fail='';
+  a.plans=ps.map(planSlim);delete a.warn;a.gen=a.gen||{};
+  if(!act.length)throw new Error(!ps.length?'In deinem Konto ist noch kein Tarif':ps.some(function(p){return p.on;})?'Du hast hier alle Tarife ausgeschaltet':'Bei Plain Proxies ist gerade kein Tarif aktiv');
+  for(var i=0;i<act.length;i++){
+    var p=act[i],l;
+    try{l=p.type==='unlimited'?plainUnl(a,p,fresh):planGen(p)?await plainGen(a,p,fresh):await plainOwn(a,p,fresh);}
+    catch(e){if(act.length===1||e.code===401)throw e;fail=fail||planName(p)+': '+errText(e);l=planFavs(a,p);} // die anderen Tarife trotzdem holen
+    l.forEach(function(x){var k=keyOf(x);if(seen[k])return;seen[k]=1;x.plan=p.id;x.exp=p.auto?'':p.exp;items.push(x);});
+  }
+  if(!items.length&&fail)throw new Error(fail);
+  if(fail)a.warn=fail;
+  return items;
+}
+/* Eigene feste IPs: Plain Proxies nennt Adresse, Port und Zugang jeder einzelnen */
+async function plainOwn(a,p,fresh){
+  var d=await plainCall(a.key,'/proxies/ip-list/'+encodeURIComponent(p.id)),s5=a.opt.prot==='socks5',l=(d.ip_list||[]).filter(function(q){return q&&q.ip;});
+  if(!l.length)return plainGen(a,p,fresh);
+  return l.map(function(q){return {type:s5?'socks5':'http',host:String(q.ip),port:+(s5?q.socks5_port:q.http_port||q.port),user:String(q.username||p.user),pass:String(q.password||p.pass)};}).filter(function(x){return x.port>0&&x.port<65536;});
+}
+/* Sitzungen bleiben gültig, solange der Tarif läuft: nur neu erzeugen, wenn du das willst oder sich etwas geändert hat */
+function plainKeep(a,p,fresh,extra){
+  var o=a.opt,sig=[o.ses==='rotating'?1:o.n,o.cc,o.ses,o.prot,p.pass].concat(extra||[]).join('|'),have=planFavs(a,p);
+  if(!fresh&&have.length&&a.gen[p.id]===sig)return {have:have};
+  return {done:function(l){a.gen[p.id]=sig;return l;}};
+}
+async function plainGen(a,p,fresh){
+  var o=a.opt,rot=o.ses==='rotating',k=plainKeep(a,p,fresh);if(k.have)return k.have;
+  var b={sub_user_uuid:p.id,format:'{ip}:{port}:{user}:{pass}',protocol:o.prot,session_type:o.ses,quantity:rot?1:o.n},d;
+  if(o.cc)b.country=o.cc;if(!rot)b.session_duration=1440;
+  try{d=await plainCall(a.key,'/proxies/generate',b);}
+  catch(e){if(rot||(e.code!==400&&e.code!==422))throw e;delete b.session_duration;d=await plainCall(a.key,'/proxies/generate',b);} // so lange Sitzungen gibt es nicht in jedem Tarif
+  var l=(Array.isArray(d.proxies)?d.proxies:[]).map(function(s){return plainLine(s,o.prot);}).filter(Boolean);
+  if(!l.length)throw new Error('Plain Proxies hat keine Proxys geliefert');
+  return k.done(l);
+}
+function plainLine(s,prot){
+  var q=String(s||'').trim().replace(/^[a-z0-9]+:\/\//i,'').split(':'),port=+q[1];
+  if(q.length>3&&/^[a-z0-9.-]+$/i.test(q[0])&&port>0&&port<65536)return {type:prot,host:q[0],port:port,user:q[2],pass:q.slice(3).join(':')};
+  var x=FoxFinder.one(String(s||'').trim());return x?{type:prot,host:x.host,port:x.port,user:x.user,pass:x.pass}:null;
+}
+/* Unlimited: ein eigener Server, die Sitzung steht im Benutzernamen */
+function plainUnl(a,p,fresh){
+  var o=a.opt,s5=o.prot==='socks5',port=(function f(v){
+    if(typeof v==='number'||typeof v==='string'){var m=/\d{2,5}/.exec(v);return m&&+m[0]<65536?+m[0]:0;}
+    if(!v||typeof v!=='object')return 0;
+    var ks=Object.keys(v),i,r;ks=ks.filter(function(k){return Array.isArray(v)||/port|start|from|begin|min|range/i.test(k);});
+    for(i=0;i<ks.length;i++)if((r=f(v[ks[i]])))return r;return 0;
+  })(p.set&&p.set[s5?'port_config_socks5':'port_config_http'])||(s5?1080:8080);
+  if(!p.host||!p.user)throw new Error('Plain Proxies nennt noch keine Zugangsdaten');
+  var k=plainKeep(a,p,fresh,[p.host,port]);if(k.have)return k.have;
+  var l=[];for(var i=0;i<(o.ses==='rotating'?1:o.n);i++)l.push({type:o.prot,host:p.host,port:port,user:p.user+(o.ses==='rotating'?'':'-session-'+('00000'+Math.floor(Math.random()*1e6)).slice(-6)+'-ttl-86400'),pass:p.pass});
+  return k.done(l);
+}
+
+/* ---- Verbinden und Einstellen ---- */
+var plF=null;
+function plainStart(id){
+  var a=aboOf(id);
+  plF=a?{id:a.id,key:a.key,opt:plainOpt(a.opt),plans:a.plans||[],every:a.every,test:a.test}:{id:'',key:'',opt:plainOpt(),plans:[],every:24,test:true};
+  if(!a||!plF.plans.length){plainKey();return;}
+  plainOpts();
+  var f=plF;plainPlans(f.key).then(function(ps){ // vielleicht ist ein Tarif dazugekommen
+    var n=ps.map(planSlim);if(plF!==f||!offen('#pTest')||JSON.stringify(n)===JSON.stringify(f.plans))return;
+    f.plans=n;f.test=$('#pTest').checked;var y=$('#sheet').scrollTop;plainOpts();$('#sheet').scrollTop=y;}).catch(function(){});
+}
+function plainKey(){
+  openSheet('<h3>Plain Proxies verbinden</h3>'+
+    '<div class="srow"><b>1. Schlüssel holen</b><small>Die Seite öffnet sich im Browser. Melde dich bei Plain Proxies an, erstelle einen API-Schlüssel („API Key“) und kopiere ihn.</small><button class="btn" data-act="plainurl">'+ic('globe')+'Seite öffnen</button></div>'+
+    '<div class="srow"><b>2. Schlüssel einfügen</b><input type="password" id="pKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="API-Schlüssel"><button class="btn" data-act="plainpaste">'+ic('paste')+'Einfügen</button>'+
+    '<small>Er bleibt verschlüsselt auf diesem '+(WIN?'PC':'Handy')+' und geht nur an Plain Proxies. Zeig ihn niemandem, auch nicht auf Bildschirmfotos.</small></div>'+
+    '<button class="btn pri wide" data-act="plaingo">Verbinden</button><button class="btn wide" data-act="close">Abbrechen</button>');
+}
+async function plainGo(b){
+  var k=$('#pKey').value.trim(),f=plF;
+  if(!/^\S{8,500}$/.test(k)){toast('Bitte erst den Schlüssel einfügen.');return;}
+  if(abos.some(function(a){return a.key===k&&a.id!==f.id;})){toast('Dieses Konto ist schon verbunden.');return;}
+  b.disabled=true;b.innerHTML='<span class="spin"></span> Verbinde …';
+  try{
+    var ps=await plainPlans(k);
+    if(!ps.some(function(p){return p.on;}))throw new Error(ps.length?'Der Schlüssel stimmt, aber es ist gerade kein Tarif aktiv':'Der Schlüssel stimmt, aber in deinem Konto ist noch kein Tarif');
+    f.key=k;f.plans=ps.map(planSlim);if(plF===f&&offen('#pKey'))plainOpts();
+  }catch(e){b.disabled=false;b.textContent='Verbinden';toast(errText(e)+'.',6000);}
+}
+function plainOpts(){
+  var f=plF,o=f.opt,on=f.plans.filter(function(p){return p.on;}),ccs=['','DE','AT','CH','NL','FR','GB','US'];
+  function ch(k,v,t){return '<button class="chip" data-act="plainset" data-g="'+k+'" data-k="'+v+'">'+t+'</button>';}
+  openSheet('<h3>Plain Proxies</h3><div class="srow"><b>'+(on.length===1?'Dein Tarif':'Deine Tarife')+'</b>'+
+    on.map(function(p){return '<label class="line" style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span><b>'+esc(planName(p))+'</b><br><small>'+esc(planInfo(p))+'</small></span>'+(on.length>1?'<input type="checkbox" class="sw" data-plan="'+esc(p.id)+'"'+(o.off.indexOf(p.id)<0?' checked':'')+' aria-label="'+esc(planName(p))+'">':'')+'</label>';}).join('')+'</div>'+
+    '<div class="srow"><b>Typ</b><div class="chips">'+ch('prot','http','HTTP')+ch('prot','socks5','SOCKS5')+'</div></div>'+
+    '<div id="pGen" style="display:flex;flex-direction:column;gap:12px">'+
+      '<div class="srow"><b>IP</b><div class="chips">'+ch('ses','sticky','Bleibt gleich')+ch('ses','rotating','Wechselt ständig')+'</div><small id="pSes"></small></div>'+
+      '<div class="srow" id="pN"><b>Wie viele Proxys?</b><div class="chips">'+[1,5,10,25,50,100].map(function(n){return ch('n',n,n);}).join('')+'</div>'+(on.filter(planGen).length>1?'<small>Je Tarif.</small>':'')+'</div>'+
+      '<div class="srow"><b>Land</b><div class="chips">'+ccs.map(function(c){return ch('cc',c,c?flag(c)+' '+c:'Egal');}).join('')+'</div><input type="text" id="pCc" maxlength="2" autocapitalize="characters" placeholder="Anderes Land, z. B. IT" value="'+(ccs.indexOf(o.cc)<0?esc(o.cc):'')+'" style="text-transform:uppercase"></div></div>'+
+    '<div class="srow line"><div><b>Neue gleich testen</b></div><input type="checkbox" class="sw" id="pTest"'+(f.test?' checked':'')+' aria-label="Neue gleich testen"></div>'+
+    '<button class="btn pri wide" data-act="plainsave">Speichern und Proxys holen</button>'+(f.id?'<button class="btn wide" data-act="plainkey">Anderen Schlüssel eintragen</button>':'')+'<button class="btn wide" data-act="close">Abbrechen</button>');
+  plainMark();
+}
+function plainMark(){
+  var o=plF.opt,g=$('#pGen');if(!g)return;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-act="plainset"]'),function(c){c.setAttribute('aria-pressed',String(String(o[c.dataset.g])===c.dataset.k));});
+  g.hidden=!plF.plans.some(function(p){return p.on&&planGen(p)&&o.off.indexOf(p.id)<0;});
+  $('#pN').hidden=o.ses==='rotating';
+  $('#pSes').textContent=o.ses==='rotating'?'Ein einziger Proxy, der bei jeder Verbindung eine andere IP nimmt.':'Jeder Proxy behält seine IP, solange Plain Proxies es zulässt. Danach kommt eine andere.';
+}
+function plainSet(b){
+  var g=b.dataset.g;plF.opt[g]=g==='n'?+b.dataset.k:b.dataset.k;
+  if(g==='cc')$('#pCc').value='';
+  plainMark();
+}
+async function plainSave(b){
+  var f=plF,old=aboOf(f.id),name=old?old.name:'Plain Proxies',i=2;
+  while(!old&&abos.some(function(a){return a.name===name;}))name='Plain Proxies '+i++;
+  var a=Object.assign({},old||{id:'a'+Date.now().toString(36),url:PLAIN.home,type:'auto',kind:'plain',fresh:true},{name:name,key:f.key,opt:plainOpt(f.opt),plans:f.plans,every:f.every,test:$('#pTest').checked});
+  a.gen=Object.assign({},a.gen);
+  b.disabled=true;b.innerHTML='<span class="spin"></span> Hole Proxys …';
+  var r=await aboLoad(a);
+  if(!r||r.err){b.disabled=false;b.textContent='Speichern und Proxys holen';toast('Das ging nicht: '+((r&&r.err)||'bitte nochmal versuchen')+'.',7000);return;}
+  delete a.fresh;
+  if(old)abos[abos.indexOf(old)]=a;else abos.push(a);
+  saveSec('fp-abos',abos);persist();syncWatch(false);closeSheet();favG=name;if(tab!=='fav')go('fav');else render();
+  toast(num(a.n)+(a.n===1?' Proxy':' Proxys')+' von Plain Proxies geholt.'+(a.warn?' '+a.warn+'.':''),a.warn?8000:5000);
+  aboTest();
+}
+
+/* ---- Übersicht ---- */
+function addSheet(){
+  openSheet('<h3>Anbieter hinzufügen</h3>'+
+    '<div class="srow"><b>Plain Proxies</b><small>Du verbindest dein Konto einmal mit einem Schlüssel. Danach holt Fox Proxy deine Proxys selbst.</small><button class="btn pri" data-act="plainnew">'+ic('link')+'Konto verbinden</button></div>'+
+    '<div class="srow"><b>Anderer Anbieter</b><small>Dein Anbieter gibt dir einen Link zu deiner Proxy-Liste? Fox Proxy lädt sie regelmäßig neu.</small><button class="btn" data-act="aboedit" data-k="">'+ic('link')+'Link zur Liste eintragen</button></div>'+
+    '<button class="btn wide" data-act="close">Abbrechen</button>');
+}
+function aboSheet(){
+  openSheet('<h3>Meine Anbieter</h3><p class="hint" style="margin:0">Fox Proxy hält deine Proxys von dort aktuell: Neue kommen dazu, weggefallene verschwinden. Mit Notiz bleibt einer immer da.</p>'+
+    abos.map(aboCard).join('')+
+    '<button class="btn pri wide" data-act="aboadd">'+ic('link')+'Anbieter hinzufügen</button><button class="btn wide" data-act="close">Schließen</button>');
+}
+function aboCard(a){
+  var n=favs.filter(function(f){return f.abo===a.id;}).length,pl=a.kind==='plain',ps=(a.plans||[]).filter(function(p){return !pl||a.opt.off.indexOf(p.id)<0;}),gen=pl&&ps.some(function(p){return p.on&&planGen(p);});
+  return '<div class="srow"><b>'+esc(a.name)+'</b><small>'+num(n)+(n===1?' Proxy':' Proxys')+(a.last?' · geladen '+ago(a.last):'')+(pl?'':' · alle '+a.every+' Std.')+'</small>'+
+    ps.map(function(p){return '<small><b style="color:var(--fg)">'+esc(planName(p))+'</b>: '+esc(planInfo(p))+'</small>';}).join('')+
+    (a.err?'<small style="color:var(--bad)">Letzter Versuch: '+esc(a.err)+'</small>':a.warn?'<small style="color:var(--bad)">'+esc(a.warn)+'</small>':'')+
+    '<div class="row"><button class="btn sm" data-act="aboload" data-g="'+(gen?'neu':'')+'" data-k="'+a.id+'">'+ic('redo')+(gen?'Neue holen':'Jetzt laden')+'</button><button class="btn sm" data-act="'+(pl?'plainedit':'aboedit')+'" data-k="'+a.id+'">'+ic('edit')+'Ändern</button><button class="btn sm" data-act="abodel" data-k="'+a.id+'" aria-label="Anbieter entfernen">'+ic('trash')+'</button></div>'+
+    (gen?'<small>„Neue holen“ tauscht die Proxys gegen frische mit anderen IPs.</small>':'')+'</div>';
+}
+async function aboNow(b){
+  var a=aboOf(b.dataset.k);if(!a)return;
+  b.disabled=true;b.innerHTML='<span class="spin"></span> Lade …';
+  var r=await aboLoad(a,b.dataset.g==='neu');
+  toast(!r?'Lädt schon.':r.err?'Laden ging nicht: '+r.err+'.':r.neu||r.weg?r.neu+' neue, '+r.weg+' weggefallen.':'Nichts Neues, '+num(a.n)+' Proxys.',5000);
+  if($('#sheet').classList.contains('open')&&document.contains(b))aboSheet();
+  aboTest();
+}
+
+/* ---- Link zur Liste ---- */
 var aboF=null;
 function aboEdit(id,url){
   var a=aboOf(id);
   aboF=a?{id:a.id,name:a.name,url:a.url,type:a.type,every:a.every,test:a.test}:{id:'',name:'',url:url||'',type:'auto',every:6,test:true};
   function ch(k,v,t){return '<button class="chip" data-act="aboset" data-g="'+k+'" data-k="'+v+'" aria-pressed="'+(aboF[k]===v)+'">'+t+'</button>';}
-  openSheet('<h3>'+(a?'Abo ändern':'Neues Listen-Abo')+'</h3><div class="srow"><b>Link zur Liste</b><input type="text" id="aUrl" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="https://…" value="'+esc(aboF.url)+'"><small>Steht beim Anbieter meist unter „Download“ oder „Proxy List“. Ein Proxy pro Zeile, JSON geht auch.</small></div>'+
+  openSheet('<h3>'+(a?'Liste ändern':'Link zur Liste')+'</h3><div class="srow"><b>Link</b><input type="text" id="aUrl" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="https://…" value="'+esc(aboF.url)+'"><small>Steht beim Anbieter meist unter „Download“ oder „Proxy List“. Ein Proxy pro Zeile, CSV oder JSON, alles geht.</small></div>'+
     '<div class="srow"><b>Name</b><input type="text" id="aName" maxlength="30" placeholder="z. B. Name des Anbieters" value="'+esc(aboF.name)+'"><small>So heißt dann auch die Gruppe unter „Gemerkt“.</small></div>'+
     '<div class="srow"><b>Typ, wenn in der Liste keiner steht</b><div class="chips">'+['auto','http','socks4','socks5'].map(function(k){return ch('type',k,TNAME[k]);}).join('')+'</div></div>'+
     '<div class="srow"><b>Wie oft laden?</b><div class="chips">'+ch('every',1,'Jede Std.')+ch('every',6,'Alle 6 Std.')+ch('every',24,'Jeden Tag')+'</div><small>'+(WIN?'Solange Fox Proxy läuft':'Solange Fox Proxy offen ist')+', sonst beim nächsten Öffnen.</small></div>'+
@@ -943,8 +1117,9 @@ async function aboSave(b){
   var u=$('#aUrl').value.trim(),host='';
   if(u&&!/^https?:\/\//i.test(u))u='https://'+u;
   try{host=new URL(u).hostname.replace(/^www\./,'');}catch(e){toast('Bitte einen richtigen Link eintragen.');return;}
+  if(PLAIN.re.test(host)){plainStart('');toast('Plain Proxies verbindest du mit einem Schlüssel.',5000);return;}
   var old=aboOf(aboF.id),name=$('#aName').value.trim()||host.slice(0,30);
-  if(!old&&abos.some(function(q){return q.url===u;})){toast('Dieses Abo hast du schon.');return;}
+  if(!old&&abos.some(function(q){return !q.kind&&q.url===u;})){toast('Diese Liste hast du schon.');return;}
   if(name==='Gesammelt')name='Gesammelt (Abo)';
   var a={id:old?old.id:'a'+Date.now().toString(36),name:name,url:u,type:aboF.type,every:aboF.every,test:$('#aTest').checked,fresh:!old};
   b.disabled=true;b.innerHTML='<span class="spin"></span> Lade …';
@@ -956,19 +1131,19 @@ async function aboSave(b){
   delete a.fresh;
   if(old)abos[abos.indexOf(old)]=a;else abos.push(a);
   saveSec('fp-abos',abos);persist();syncWatch(false);closeSheet();favG=name;if(tab!=='fav')go('fav');else render();
-  toast('Abo „'+name+'“ gespeichert: '+num(a.n)+' Proxys'+(a.n>=500?' (mehr als 500 nimmt Fox Proxy nicht)':'')+'.',5000);
+  toast('„'+name+'“ gespeichert: '+num(a.n)+' Proxys'+(a.n>=500?' (mehr als 500 nimmt Fox Proxy nicht)':'')+'.',5000);
   aboTest();
 }
 function aboDel(id,mode){
   var a=aboOf(id);if(!a)return;
   var n=favs.filter(function(f){return f.abo===id;}).length;
-  if(!mode){openSheet('<h3>Abo „'+esc(a.name)+'“ löschen?</h3><p class="hint" style="margin:0">Es kommen dann keine neuen Proxys mehr. Was soll mit den '+num(n)+' Proxys aus dem Abo passieren?</p>'+
+  if(!mode){openSheet('<h3>„'+esc(a.name)+'“ entfernen?</h3><p class="hint" style="margin:0">Fox Proxy holt dann keine Proxys mehr von dort. Beim Anbieter selbst ändert sich nichts. Was soll mit den '+num(n)+' Proxys von dort passieren?</p>'+
     '<button class="btn wide" data-act="abodel2" data-k="'+a.id+'" data-g="weg">'+ic('trash')+'Auch entfernen</button><button class="btn wide" data-act="abodel2" data-k="'+a.id+'" data-g="keep">'+ic('star')+'Behalten</button><button class="btn wide" data-act="close">Abbrechen</button>');return;}
   abos=abos.filter(function(q){return q!==a;});
-  favs=favs.filter(function(f){if(f.abo!==id)return true;if(mode==='weg'&&!f.note&&!f.exp)return false;f.abo='';return true;});
-  saveSec('fp-abos',abos);persist();syncWatch(false);closeSheet();render();toast('Abo gelöscht.');
+  favs=favs.filter(function(f){if(f.abo!==id)return true;if(mode==='weg'&&!mine(f))return false;f.abo='';delete f.plan;delete f.expA;return true;});
+  saveSec('fp-abos',abos);persist();syncWatch(false);closeSheet();render();toast('Anbieter entfernt.');
 }
-/* Von Hand entfernte Proxys holt das Abo nicht zurück */
+/* Von Hand entfernte Proxys kommen nicht zurück */
 function aboSkip(f){var a=f.abo&&aboOf(f.abo);if(a){a.skip=(a.skip||[]).concat([keyOf(f)]).slice(-500);saveSec('fp-abos',abos);}}
 /* ---- Automatisch gute sammeln ---- */
 function colSheet(){
@@ -1043,13 +1218,13 @@ function unb64(t){return Uint8Array.from(atob(t),function(c){return c.charCodeAt
 async function bakKey(pw,salt){var k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:310000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
 function bakSheet(){
-  openSheet('<h3>Sicherung erstellen</h3><p class="hint" style="margin:0">Sichert deine '+num(favs.length)+' gemerkten Proxys mit Gruppen, Notizen und Ablauf sowie Listen-Abos und Einstellungen. Die Datei passt auf Handy und PC.</p>'+
-    '<div class="srow"><b>Passwort für die Datei</b><input type="password" id="bPw" autocomplete="new-password" placeholder="Empfohlen"><small>Mit Passwort wird alles verschlüsselt. Ohne Passwort bleiben die Proxy-Passwörter und die Listen-Abos weg. Vergisst du es, ist die Sicherung verloren.</small></div>'+
+  openSheet('<h3>Sicherung erstellen</h3><p class="hint" style="margin:0">Sichert deine '+num(favs.length)+' gemerkten Proxys mit Gruppen, Notizen und Ablauf, deine Anbieter und die Einstellungen. Die Datei passt auf Handy und PC.</p>'+
+    '<div class="srow"><b>Passwort für die Datei</b><input type="password" id="bPw" autocomplete="new-password" placeholder="Empfohlen"><small>Mit Passwort wird alles verschlüsselt. Ohne Passwort bleiben die Proxy-Passwörter und deine Anbieter weg. Vergisst du es, ist die Sicherung verloren.</small></div>'+
     '<button class="btn pri wide" data-act="bakgo">'+ic('save')+'Datei speichern</button><button class="btn wide" data-act="close">Abbrechen</button>');
 }
 async function bakGo(){
   var pw=$('#bPw').value,st=Object.assign({},set);['watch','watchLast','lp','v','hint8','watchX'].forEach(function(k){delete st[k];});
-  var data={set:st,free:free,favs:favs.map(function(f){return {type:f.type,host:f.host,port:f.port,user:f.user||'',pass:pw?(f.pass||''):'',grp:f.grp||'',note:f.note||'',exp:f.exp||'',abo:pw?(f.abo||''):''};}),abos:pw?abos.map(function(a){return {id:a.id,name:a.name,url:a.url,type:a.type,every:a.every,test:!!a.test,skip:a.skip||[]};}):[]},out={app:'fox-proxy',v:1};
+  var data={set:st,free:free,favs:favs.map(function(f){return {type:f.type,host:f.host,port:f.port,user:f.user||'',pass:pw?(f.pass||''):'',grp:f.grp||'',note:f.note||'',exp:f.exp||'',expA:f.expA?1:0,plan:pw?(f.plan||''):'',abo:pw?(f.abo||''):''};}),abos:pw?abos.map(function(a){return {id:a.id,name:a.name,url:a.url,type:a.type,every:a.every,test:!!a.test,skip:a.skip||[],kind:a.kind||'',key:a.key||'',opt:a.opt||null,gen:a.gen||null};}):[]},out={app:'fox-proxy',v:1};
   try{
     if(pw){var salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
       out.salt=b64(salt);out.iv=b64(iv);out.enc=b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},await bakKey(pw,salt),new TextEncoder().encode(JSON.stringify(data)))));}
@@ -1075,14 +1250,17 @@ function bakApply(d){
   var neu=0,am={},s=function(v,n){return typeof v==='string'?v.slice(0,n):'';};
   (Array.isArray(d.abos)?d.abos:[]).slice(0,50).forEach(function(a){
     if(!a||!/^https?:\/\//i.test(a.url)||!/^[a-z0-9]{1,24}$/.test(a.id))return;
-    var o=abos.filter(function(q){return q.url===a.url;})[0];if(o){am[a.id]=o.id;return;}
+    var pl=a.kind==='plain';if((a.kind&&!pl)||(pl&&!/^\S{8,500}$/.test(a.key)))return; // aus einer neueren Version
+    var o=abos.filter(function(q){return pl?q.key===a.key:!q.kind&&q.url===a.url;})[0];if(o){am[a.id]=o.id;return;}
     var id=aboOf(a.id)?a.id+'x'+Date.now().toString(36):a.id;am[a.id]=id;
-    abos.push({id:id,name:s(a.name,30)||'Abo',url:s(a.url,2000),type:TNAME[a.type]?a.type:'auto',every:[1,6,24].indexOf(a.every)>=0?a.every:6,test:!!a.test,skip:(Array.isArray(a.skip)?a.skip:[]).filter(function(k){return typeof k==='string';}).slice(-500),last:0});
+    var n={id:id,name:s(a.name,30)||'Anbieter',url:s(a.url,2000),type:TNAME[a.type]?a.type:'auto',every:[1,6,24].indexOf(a.every)>=0?a.every:6,test:!!a.test,skip:(Array.isArray(a.skip)?a.skip:[]).filter(function(k){return typeof k==='string';}).slice(-500),last:0};
+    if(pl){n.kind='plain';n.key=a.key;n.opt=plainOpt(a.opt);n.gen=a.gen&&typeof a.gen==='object'?a.gen:{};}
+    abos.push(n);
   });saveSec('fp-abos',abos);
   (Array.isArray(d.favs)?d.favs:[]).forEach(function(f){
     var port=Number(f&&f.port),host=s(f&&f.host,255);
     if(!/^[a-z0-9.:_-]+$/i.test(host)||!(port>0&&port<65536&&port%1===0))return;
-    var x={type:TNAME[f.type]?f.type:'auto',host:host,port:port,user:s(f.user,300),pass:s(f.pass,300),grp:s(f.grp,30),note:s(f.note,200),exp:/^\d{4}-\d\d-\d\d$/.test(f.exp)?f.exp:'',abo:am[f.abo]||'',st:'wait',r:null};
+    var x={type:TNAME[f.type]?f.type:'auto',host:host,port:port,user:s(f.user,300),pass:s(f.pass,300),grp:s(f.grp,30),note:s(f.note,200),exp:/^\d{4}-\d\d-\d\d$/.test(f.exp)?f.exp:'',abo:am[f.abo]||'',st:'wait',r:null};if(f.expA&&x.abo&&x.exp)x.expA=1;if(x.abo&&f.plan)x.plan=s(f.plan,60);
     var old=favs.filter(function(q){return keyOf(q)===keyOf(x);})[0];
     if(old){old.grp=x.grp||old.grp;old.note=x.note||old.note;old.exp=x.exp||old.exp;if(x.pass)old.pass=x.pass;}
     else{favs.push(x);neu++;}
@@ -1105,11 +1283,21 @@ function bakApply(d){
 function watchList(){return favs.filter(function(f){return set.watchX.indexOf(f.grp||'')<0;}).map(function(f){
   var o={key:keyOf(f),type:(f.r&&f.r.type)||f.type,host:f.host,port:f.port,user:f.user||'',pass:f.pass||'',lastT:f.t||0};
   if(f.st==='ok'||f.st==='bad')o.lastOk=f.st==='ok';
-  if(set.clean&&throwAway(f))o.quiet=true;if(f.abo)o.abo=f.abo;
+  if(set.clean&&throwAway(f))o.quiet=true;if(f.abo)o.abo=f.abo;if(sess(f))o.tag=sess(f);
   return o;});}
 function syncWatch(restart){
   if(!P)return;
-  P.setWatch({on:!!set.watch&&favs.length>0,hours:set.watchH,notify:!!set.watchNotify,timeout:Math.max(8,set.timeout)*1000,list:watchList(),abos:abos.map(function(a){return {id:a.id,url:a.url};}),exp:favs.filter(function(f){return expDays(f)!=null;}).map(function(f){return {key:keyOf(f),name:f.host+':'+f.port,exp:f.exp,note:f.note||f.grp||''};}),restart:!!restart}).catch(function(e){toast('Wächter: '+errText(e));});
+  P.setWatch({on:!!set.watch&&favs.length>0,hours:set.watchH,notify:!!set.watchNotify,timeout:Math.max(8,set.timeout)*1000,list:watchList(),abos:abos.filter(function(a){return !a.kind;}).map(function(a){return {id:a.id,url:a.url};}),exp:expList(),restart:!!restart}).catch(function(e){toast('Wächter: '+errText(e));});
+}
+/* Proxys mit Ablauf. Hat der Anbieter das Datum geliefert, gibt es eine Erinnerung für alle zusammen */
+function expList(){
+  var out=[],by={};
+  favs.forEach(function(f){
+    if(expDays(f)==null)return;
+    if(!f.expA||!f.abo){out.push({key:keyOf(f),name:f.host+':'+f.port,exp:f.exp,note:f.note||f.grp||''});return;}
+    var k='abo:'+f.abo+':'+(f.plan||''),o=by[k];if(!o||o.exp!==f.exp){o=by[k]={key:k,exp:f.exp,n:0,f:f};out.push(o);}o.n++;
+  });
+  return out.map(function(o){return o.f?{key:o.key,name:o.f.grp||'Dein Anbieter',exp:o.exp,note:(planOf(o.f)?planOf(o.f)+', ':'')+(o.n===1?'1 Proxy':o.n+' Proxys'),many:o.n>1}:o;});
 }
 async function pullWatch(){
   if(!P)return;
@@ -1138,6 +1326,7 @@ async function setWatchOn(on){
 
 /* ================= Blätter ================= */
 function openSheet(html){var s=$('#sheet');s.innerHTML='<div class="grip"></div>'+html;s.classList.add('open');$('#scrim').classList.add('open');s.scrollTop=0;}
+function offen(q){return $('#sheet').classList.contains('open')&&!!$(q);} // Blatt noch offen, mit diesem Feld darin?
 function closeSheet(){$('#sheet').classList.remove('open');$('#scrim').classList.remove('open');}
 $('#scrim').addEventListener('click',closeSheet);
 var appVer=null, upd=null, UPL=false;
@@ -1267,7 +1456,14 @@ function urlSheet(){
     '<small class="hint">Ein Proxy pro Zeile oder JSON. Die Proxys kommen zu denen im Feld dazu.</small>'+
     '<button class="btn pri wide" data-act="urlload">Einmal laden</button><button class="btn wide" data-act="urlabo">'+ic('redo')+'Als Abo: immer aktuell halten</button><button class="btn wide" data-act="close">Abbrechen</button>');
 }
+/* Kein Proxy, sondern die Adresse einer Seite: gleich zum passenden Weg */
+function isPlain(u){try{return PLAIN.re.test(new URL(u).hostname);}catch(e){return false;}}
+function linkIn(t){
+  var m=/^\s*((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?)\s*$/i.exec(String(t||'').slice(0,2000));if(!m)return false;
+  var u=/^https?:/i.test(m[1])?m[1]:'https://'+m[1];if(isPlain(u))plainStart('');else aboEdit('',u);return true;
+}
 function addText(t){
+  if(!parse(t,set.type).length&&linkIn(t))return;
   var before=parse(inText,set.type).length;
   inText=(inText.trim()?inText.replace(/\s+$/,'')+'\n':'')+String(t||'').trim();
   saveSec('fp-in',inText);
@@ -1334,7 +1530,9 @@ document.addEventListener('input',function(e){
     var b=document.querySelector('[data-act="start"]');if(b){b.disabled=!n;b.innerHTML=ic('play')+(n?num(n)+' Proxys testen':'Proxys testen');}}
 });
 document.addEventListener('change',function(e){
+  if(e.target.dataset&&e.target.dataset.plan&&plF){var pk=e.target.dataset.plan;plF.opt.off=plF.opt.off.filter(function(q){return q!==pk;}).concat(e.target.checked?[]:[pk]);plainMark();return;}
   if(e.target.dataset&&e.target.dataset.act==='freesrc'){var k=e.target.dataset.k;if(e.target.checked)free.src[k]=1;else delete free.src[k];save('fp-free',free);return;}
+  if(e.target.id==='pCc'&&plF){var pv=String(e.target.value||'').trim().toUpperCase();plF.opt.cc=/^[A-Z]{2}$/.test(pv)?pv:'';plainMark();return;}
   if(e.target.id==='freeCc'){var v=String(e.target.value||'').trim().toUpperCase();free.cc=/^[A-Z]{2}$/.test(v)?v:'';save('fp-free',free);Array.prototype.forEach.call(document.querySelectorAll('[data-act="freecc"]'),function(c){c.setAttribute('aria-pressed',String(c.dataset.k===free.cc));});return;}
   if(e.target.id==='clean'){set.clean=e.target.checked;saveSet();syncWatch(false);return;}
   if(e.target.id==='colhttps'||e.target.id==='colfav'||e.target.id==='colnodc'){set.col[e.target.id.slice(3)]=e.target.checked;saveSet();return;}
@@ -1348,7 +1546,7 @@ document.addEventListener('change',function(e){
 });
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id==='lurl'){e.preventDefault();urlLoad();}});
 async function urlLoad(){
-  var u=($('#lurl').value||'').trim();if(!u)return;if(!/^https?:\/\//i.test(u))u='https://'+u;save('fp-lurl',u);
+  var u=($('#lurl').value||'').trim();if(!u)return;if(!/^https?:\/\//i.test(u))u='https://'+u;if(isPlain(u)){plainStart('');return;}save('fp-lurl',u);
   var b=document.querySelector('[data-act="urlload"]');if(b){b.disabled=true;b.innerHTML='<span class="spin"></span> Lade …';}
   try{
     var t;if(P)t=(await P.fetchText({url:u})).text;else t=await (await fetchT(u,{},20000)).text();
@@ -1439,7 +1637,7 @@ document.addEventListener('click',async function(e){
     case 'watchg':{var wi=set.watchX.indexOf(b.dataset.k);if(wi>=0)set.watchX.splice(wi,1);else set.watchX.push(b.dataset.k);saveSet();syncWatch(false);render();break;}
     case 'watchnow':if(P){byHand=Date.now();P.watchNow().then(function(){toast('Läuft im Hintergrund. Ergebnis kommt beim nächsten Öffnen oder als Mitteilung.',5000);}).catch(function(e){toast(errText(e));});}break;
     case 'favtest':startRun(favRows().map(function(o){return o.x;}));break;
-    case 'favdead':{var nd=deadFavs().length;if(!nd)break;openSheet('<h3>'+tot(nd)+' entfernen?</h3><p class="hint" style="margin:0">Gemeint sind alle'+(favG?' in „'+esc(favG)+'“':' gemerkten')+', die beim letzten Test nicht gingen. Ihre Notizen gehen mit verloren.'+(abos.length?' Proxys aus einem Abo bleiben, die verwaltet das Abo.':'')+'</p><button class="btn pri wide" data-act="favdead2">'+ic('trash')+'Entfernen</button><button class="btn wide" data-act="close">Abbrechen</button>');break;}
+    case 'favdead':{var nd=deadFavs().length;if(!nd)break;openSheet('<h3>'+tot(nd)+' entfernen?</h3><p class="hint" style="margin:0">Gemeint sind alle'+(favG?' in „'+esc(favG)+'“':' gemerkten')+', die beim letzten Test nicht gingen. Ihre Notizen gehen mit verloren.'+(abos.length?' Proxys von deinen Anbietern bleiben, die hält Fox Proxy selbst aktuell.':'')+'</p><button class="btn pri wide" data-act="favdead2">'+ic('trash')+'Entfernen</button><button class="btn wide" data-act="close">Abbrechen</button>');break;}
     case 'favdead2':{var dd=deadFavs();favs=favs.filter(function(f){return dd.indexOf(f)<0;});persist();syncWatch(false);closeSheet();render();toast(dd.length===1?'1 toter entfernt.':num(dd.length)+' tote entfernt.');break;}
     case 'clean':set.clean=!set.clean;saveSet();syncWatch(false);render();break;
     case 'hint8go':delete set.hint8;saveSet();startRun(favs.slice());break;
@@ -1449,7 +1647,16 @@ document.addEventListener('click',async function(e){
     case 'urlabo':aboEdit('',$('#lurl').value.trim());break;
     case 'aboset':{var ag=b.dataset.g;aboF[ag]=ag==='every'?+b.dataset.k:b.dataset.k;Array.prototype.forEach.call(document.querySelectorAll('[data-act="aboset"][data-g="'+ag+'"]'),function(c){c.setAttribute('aria-pressed',String(c===b));});break;}
     case 'abosave':aboSave(b);break;
-    case 'aboload':{var al1=aboOf(b.dataset.k);if(!al1)break;b.disabled=true;b.innerHTML='<span class="spin"></span> Lade …';var ar=await aboLoad(al1);toast(!ar?'Lädt schon.':ar.err?'Laden ging nicht: '+ar.err:ar.neu||ar.weg?ar.neu+' neue, '+ar.weg+' weggefallen.':'Nichts Neues, '+num(al1.n)+' Proxys.',5000);if($('#sheet').classList.contains('open')&&document.contains(b))aboSheet();aboTest();break;}
+    case 'aboadd':addSheet();break;
+    case 'plainnew':plainStart('');break;
+    case 'plainedit':plainStart(b.dataset.k);break;
+    case 'plainkey':plainKey();break;
+    case 'plainurl':P.openUrl({url:PLAIN.keys});break;
+    case 'plainpaste':P.clip().then(function(r){var t=String((r&&r.text)||'').trim();if(!/^\S{8,500}$/.test(t)){toast('In der Zwischenablage ist kein Schlüssel.');return;}var i=$('#pKey');if(i)i.value=t;toast('Eingefügt. Jetzt auf „Verbinden“ tippen.');}).catch(function(e){toast(errText(e));});break;
+    case 'plaingo':plainGo(b);break;
+    case 'plainset':plainSet(b);break;
+    case 'plainsave':plainSave(b);break;
+    case 'aboload':aboNow(b);break;
     case 'abodel':aboDel(b.dataset.k);break;
     case 'abodel2':aboDel(b.dataset.k,b.dataset.g);break;
     case 'favcopy':copyText(fmtList(favRows().map(function(o){return o.x;})),favRows().length+' Proxys kopiert.');break;
