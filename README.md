@@ -32,6 +32,7 @@ APK und Windows-Installer baut GitHub Actions bei jedem Push auf `main`, sie lie
 | `TestService.java` | Android-Dienst mit Fortschritt in der Mitteilung |
 | `windows/watchdog.js`, `windows/sysproxy.js` | Windows-Proxy setzen und nach einem Absturz zurückstellen |
 | `UpdatePlugin.java` | Update in der App, prüft vorher Version und Signatur |
+| `OldCerts.java` | Handys vor Android 7.1.1 kennen die Zertifikatsstelle nicht, mit der GitHub seine Dateien ausliefert. Nur für sie gilt zusätzlich `isrg-root-x1.pem` |
 | `update-info.js` | Schreibt `update-android.json` und `update-windows.json` ans Release. Daraus erfährt die App von einer neuen Version, auch wenn die Schnittstelle von GitHub ihr Limit von 60 Abfragen pro Stunde und Internet-Adresse erreicht hat (z. B. mit VPN) |
 | `signing/fox-sign.sh` | Signiert die APK mit dem geheimen Schlüssel |
 

@@ -35,7 +35,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Android-Technik in normaler Java-Umgebung
-        run: node test/finder.js && node test/kern.js java
+        run: node test/finder.js && node test/kern.js java && node test/certs.js
       - name: Projekt vorbereiten
         run: |
           mkdir -p www && cp index.html qrcode.js finder.js www/
@@ -71,7 +71,9 @@ jobs:
           N="Schluessel einer anderen App" nein FOX_SIGN="$(cat boese.geheim)"; N="abgeschnitten" nein FOX_SIGN="$(head -c 3000 gut.geheim)"; N="nur ein Stueck" nein FOX_SIGN="hallo"; N="falsches Passwort" nein FOX_SIGN="x$(cat gut.geheim)"
           touch aktiv; N="Geheimnis fehlt nach dem Wechsel" nein FOX_SIGN= FOX_AKTIV=$PWD/aktiv; rm aktiv
           cp neu.apk x.apk; FOX_AKTIV=/fehlt bash signing/fox-sign.sh x.apk $KS gut.fp; cmp x.apk neu.apk && echo "ok    Probelauf laesst die APK unveraendert"
-          baue 5 klein.apk # findet und installiert das neueste echte Release
+          # Version 5 findet und installiert das neueste echte Release, dabei mit den Zertifikaten fuer alte Handys (sonst nur vor Android 8)
+          J=android/app/src/main/java/de/foxproxy/app/ProxyPlugin.java; grep -c 'SDK_INT < 26' $J; sed -i 's/SDK_INT < 26/SDK_INT < 99/' $J; baue 5 klein.apk
+          mkdir -p probe && javac -nowarn -source 8 -target 8 -encoding UTF-8 -d probe OldCerts.java test/CertProbe.java && $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/d8 --lib $(ls -d $ANDROID_HOME/platforms/android-* | sort -V | tail -1)/android.jar --output certs.jar probe/de/foxproxy/app/*.class && ls -la certs.jar
           rm -f *.geheim *.p12 *.idsig x.apk nein.txt
           ls -la *.apk welt
       - uses: actions/upload-artifact@v4
@@ -79,6 +81,7 @@ jobs:
           name: apks
           path: |
             *.apk
+            certs.jar
             welt
           retention-days: 1
 
@@ -89,8 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur diagnose]') && '[{"name":"a34","api":34,"nur":"diagnose"},{"name":"b34","api":34,"nur":"diagnose"},{"name":"c34","api":34,"nur":"diagnose"},{"name":"d34","api":34,"nur":"diagnose"},{"name":"e34","api":34,"nur":"diagnose"},{"name":"f34","api":34,"nur":"diagnose"},{"name":"a28","api":28,"nur":"diagnose"},{"name":"b28","api":28,"nur":"diagnose"},{"name":"c28","api":28,"nur":"diagnose"}]' ||
-          contains(github.event.head_commit.message, '[nur suche]') && '[{"name":"g23","api":23,"art":"google_apis","nur":"suche"},{"name":"g24","api":24,"art":"google_apis","nur":"suche"},{"name":"g25","api":25,"art":"google_apis","nur":"suche"},{"name":"a27","api":27,"nur":"suche"},{"name":"a28","api":28,"nur":"suche"},{"name":"c30","api":30,"nur":"suche"},{"name":"a34","api":34,"nur":"suche"},{"name":"c35","api":35,"art":"google_apis","nur":"suche"}]' ||
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur suche]') && '[{"name":"a27","api":27,"nur":"suche,zertifikate"},{"name":"a28","api":28,"nur":"suche,zertifikate"},{"name":"c30","api":30,"nur":"suche,zertifikate"},{"name":"a34","api":34,"nur":"suche,zertifikate"},{"name":"c35","api":35,"art":"google_apis","nur":"suche,zertifikate"}]' ||
           contains(github.event.head_commit.message, '[nur wechsel]') && '[{"name":"a27","api":27,"nur":"wechsel"},{"name":"a28","api":28,"nur":"wechsel"},{"name":"c30","api":30,"nur":"wechsel"},{"name":"a34","api":34,"nur":"wechsel"},{"name":"c35","api":35,"art":"google_apis","nur":"wechsel"}]' ||
           contains(github.event.head_commit.message, '[nur signatur]') && '[{"name":"a27","api":27,"nur":"signatur"},{"name":"a28","api":28,"nur":"signatur"},{"name":"a34","api":34,"nur":"signatur"},{"name":"c35","api":35,"art":"google_apis","nur":"signatur"}]' ||
           contains(github.event.head_commit.message, '[nur anbieter]') && '[{"name":"a34","api":34,"nur":"konto"},{"name":"a28","api":28,"nur":"konto"},{"name":"c30","api":30,"nur":"konto"},{"name":"c35","api":35,"art":"google_apis","nur":"konto"}]' ||
@@ -111,7 +113,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Antwort von GitHub auf die Update-Suche (die Test-Rechner teilen sich ihre Adressen)
-        run: "curl -sS -o antwort.txt -D - -H 'Origin: https://localhost' https://api.github.com/repos/${{ github.repository }}/releases/latest | grep -i -E '^HTTP|access-control-allow-origin|x-ratelimit|retry-after' || true; head -c 200 antwort.txt; rm -f antwort.txt; for h in github.com api.github.com release-assets.githubusercontent.com; do echo; echo -n $h' '; echo | openssl s_client -connect $h:443 -servername $h 2>/dev/null | openssl x509 -noout -issuer -enddate | tr '\\n' ' '; done; echo; echo | openssl s_client -connect release-assets.githubusercontent.com:443 -servername release-assets.githubusercontent.com -showcerts 2>/dev/null | grep -E '^ +[0-9] s:|^ +i:'"
+        run: "curl -sS -o antwort.txt -D - -H 'Origin: https://localhost' https://api.github.com/repos/${{ github.repository }}/releases/latest | grep -i -E '^HTTP|access-control-allow-origin|x-ratelimit|retry-after' || true; head -c 200 antwort.txt; rm -f antwort.txt; getent ahosts api.github.com | head -4; grep -i github /etc/hosts; for h in github.com api.github.com release-assets.githubusercontent.com; do echo; echo -n $h' '; echo | openssl s_client -connect $h:443 -servername $h 2>/dev/null | openssl x509 -noout -issuer -enddate | tr '\\n' ' '; done; echo; echo | openssl s_client -connect release-assets.githubusercontent.com:443 -servername release-assets.githubusercontent.com -showcerts 2>/dev/null | grep -E '^ +[0-9] s:|^ +i:'"
       - name: Auf dem Emulator testen
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -140,7 +142,7 @@ jobs:
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-ergebnis-${{ matrix.name }}
 
   windows:
-    if: "!contains(github.event.head_commit.message, '[nur android]') && !contains(github.event.head_commit.message, '[nur anbieter]') && !contains(github.event.head_commit.message, '[nur signatur]') && !contains(github.event.head_commit.message, '[nur wechsel]') && !contains(github.event.head_commit.message, '[nur diagnose]') && !contains(github.event.head_commit.message, '[nur echt]')"
+    if: "!contains(github.event.head_commit.message, '[nur android]') && !contains(github.event.head_commit.message, '[nur anbieter]') && !contains(github.event.head_commit.message, '[nur signatur]') && !contains(github.event.head_commit.message, '[nur wechsel]') && !contains(github.event.head_commit.message, '[nur echt]')"
     runs-on: windows-latest
     timeout-minutes: 40
     steps:

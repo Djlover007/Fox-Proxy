@@ -23,7 +23,7 @@ const pkg = (fs.readFileSync(generated, 'utf8').match(/^\s*package\s+([\w.]+)\s*
 if (!pkg) fail('Paketname nicht lesbar');
 console.log('Android-Paket: ' + pkg);
 
-for (const f of ['MainActivity.java', 'ProxyPlugin.java', 'ProxyCore.java', 'ProxyRunner.java', 'TestService.java', 'ProxyWorker.java', 'ExpiryWorker.java', 'LocalRelay.java', 'SecretBox.java', 'SiteBrowser.java', 'UpdatePlugin.java']) {
+for (const f of ['MainActivity.java', 'ProxyPlugin.java', 'ProxyCore.java', 'ProxyRunner.java', 'TestService.java', 'ProxyWorker.java', 'ExpiryWorker.java', 'LocalRelay.java', 'SecretBox.java', 'SiteBrowser.java', 'UpdatePlugin.java', 'OldCerts.java']) {
   const src = fs.readFileSync(f, 'utf8').replace(/^\s*package\s+[\w.]+\s*;/m, 'package ' + pkg + ';');
   fs.writeFileSync(path.join(dir, f), src);
   console.log('kopiert: ' + f);
@@ -87,6 +87,7 @@ fs.writeFileSync(path.join(res, 'xml', 'fox_paths.xml'),
 
 fs.mkdirSync(path.join(res, 'raw'), { recursive: true });
 fs.copyFileSync('no-rtc.js', path.join(res, 'raw', 'no_rtc.js'));
+fs.copyFileSync('isrg-root-x1.pem', path.join(res, 'raw', 'isrg_root_x1.pem')); // fuer Handys vor Android 7.1.1, siehe OldCerts
 // Skript fuer die Seiten der Anbieter: Finder und Mitleser in einem
 fs.writeFileSync(path.join(res, 'raw', 'anbieter.js'), '(function(){' + fs.readFileSync('finder.js', 'utf8') + '\n' + fs.readFileSync('anbieter.js', 'utf8') + '})();\n');
 // Einfarbiger Fuchs fuer die Statusleiste

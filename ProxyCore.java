@@ -814,10 +814,19 @@ public class ProxyCore {
         }
     }
 
+    /** Nur auf alten Handys gesetzt, siehe OldCerts */
+    static volatile SSLSocketFactory certs;
+
+    static HttpURLConnection open(URL u) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) u.openConnection();
+        if (certs != null && c instanceof HttpsURLConnection) ((HttpsURLConnection) c).setSSLSocketFactory(certs);
+        return c;
+    }
+
     /** Seite ohne Proxy laden; Name und Passwort duerfen im Link stehen. */
     static String fetch(String url, int to, int max) throws IOException {
         URL u = new URL(url);
-        HttpURLConnection c = (HttpURLConnection) u.openConnection();
+        HttpURLConnection c = open(u);
         c.setConnectTimeout(to);
         c.setReadTimeout(to);
         c.setRequestProperty("User-Agent", UA);
@@ -838,7 +847,7 @@ public class ProxyCore {
      * damit der Schluessel nur bei dem Anbieter ankommt, fuer den er gedacht ist.
      */
     static JSONObject api(String url, String method, JSONObject head, String body) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = open(new URL(url));
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(20000);
         c.setReadTimeout(40000);
