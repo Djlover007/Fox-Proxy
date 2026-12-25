@@ -1,5 +1,5 @@
 // Test der echten APK auf einem echten Android (Emulator). Ergebnis: Textzeilen + Bilder in ergebnis/
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -104,7 +104,8 @@ if (want('signatur')) await step('Schluesselwechsel', async () => {
 });
 if (want('zertifikate')) await step('Zertifikate fuer alte Handys (OldCerts)', async () => {
   const dir = path.resolve('zert'); await require('./certs.js').start(dir); adb('push', 'certs.jar', '/data/local/tmp/certs.jar'); for (const f of ['gut.pem', 'name.pem', 'isrg-root-x1.pem']) adb('push', dir + '/' + f, '/data/local/tmp/' + f);
-  const o = sh(`CLASSPATH=/data/local/tmp/certs.jar app_process /system/bin de.foxproxy.app.CertProbe /data/local/tmp ${H}`).split('\n').map(x => x.trim()).filter(Boolean); for (const l of o) { const m = /^(ok|FEHLT) +(.*?)  \| (.*)$/.exec(l); if (m) T(m[2], m[1] === 'ok', m[3]); else say('  ' + l); } T('Alle neun Pruefungen gelaufen', o.filter(x => /^(ok|FEHLT)/.test(x)).length === 9, o.length);
+  // nicht mit sh(): das haelt diesen Prozess an, und mit ihm die eigenen Testrechner
+  const o = (await new Promise(ok => execFile('adb', ['shell', `CLASSPATH=/data/local/tmp/certs.jar app_process /system/bin de.foxproxy.app.CertProbe /data/local/tmp ${H}`], { timeout: 180000 }, (e, a, b) => ok(a + (e ? '\n' + b + e.message : ''))))).split('\n').map(x => x.trim()).filter(Boolean); for (const l of o) { const m = /^(ok|FEHLT) +(.*?)  \| (.*)$/.exec(l); if (m) T(m[2], m[1] === 'ok', m[3]); else say('  ' + l); } T('Alle neun Pruefungen gelaufen', o.filter(x => /^(ok|FEHLT)/.test(x)).length === 9, o.length);
 });
 if (want('suche')) await step('Update-Suche', async () => {
   await G.start(); T('Test-APK installiert', /Success/.test(inst('neu.apk'))); await start(); await sleep(4000);

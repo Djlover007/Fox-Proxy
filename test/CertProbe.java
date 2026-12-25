@@ -20,15 +20,17 @@ public class CertProbe {
         } catch (Exception e) { return e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()).split("\n")[0]; }
     }
     static void t(String n, boolean ok, String x) { System.out.println((ok ? "ok    " : "FEHLT ") + n + "  | " + x); }
+    /** Wirklich wegen des Zertifikats abgelehnt, nicht nur Zeit abgelaufen */
+    static boolean nein(String r) { return r.startsWith("SSLHandshakeException") || r.startsWith("SSLPeerUnverifiedException"); }
     static InputStream f(String p) throws IOException { return new FileInputStream(p); }
 
     public static void main(String[] a) throws Exception {
         String d = a[0] + "/", welt = "https://" + a[1] + ":8243/trace", falsch = "https://" + a[1] + ":8603/", apk = "https://github.com/Djlover007/Fox-Proxy/releases/latest/download/FoxProxy.apk";
         SSLSocketFactory gut = OldCerts.with(f(d + "gut.pem")), name = OldCerts.with(f(d + "name.pem")), x1 = OldCerts.with(f(d + "isrg-root-x1.pem"));
-        String r = get(welt, null); t("Geraet kennt die Stelle nicht: abgelehnt", !r.startsWith("200"), r);
+        String r = get(welt, null); t("Geraet kennt die Stelle nicht: abgelehnt", nein(r), r);
         r = get(welt, gut); t("Stelle ist mitgegeben: klappt", r.startsWith("200"), r);
-        r = get(welt, x1); t("Weder Geraet noch mitgegebenes Zertifikat kennen sie: abgelehnt", !r.startsWith("200"), r);
-        r = get(falsch, name); t("Zertifikat bekannt, gilt aber fuer eine andere Seite: abgelehnt", !r.startsWith("200"), r);
+        r = get(welt, x1); t("Weder Geraet noch mitgegebenes Zertifikat kennen sie: abgelehnt", nein(r), r);
+        r = get(falsch, name); t("Zertifikat bekannt, gilt aber fuer eine andere Seite: abgelehnt", nein(r), r);
         r = get(apk, null); t("Neueste APK bei GitHub, normal", r.startsWith("200"), r);
         r = get(apk, x1); t("Neueste APK bei GitHub, mit OldCerts", r.startsWith("200"), r);
         r = get(apk, gut); t("Neueste APK bei GitHub, Zertifikate des Geraets gelten weiter", r.startsWith("200"), r);
