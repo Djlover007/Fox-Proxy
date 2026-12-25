@@ -1,0 +1,68 @@
+Android 14 API 34 WebView 113.0.5672.136
+
+== Warum erreicht die WebView GitHub manchmal nicht?
+ok    Release 13 installiert
+  -- gleich nach dem Start
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 548 ms 
+  https://github.com/robots.txt -> 0 opaque 807 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 735 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 747 ms 
+  nativ: ok 5576
+Active default network: 100
+  NetworkAgentInfo{network{100}  handle{432902426637}  ni{WIFI CONNECTED extra: } created=2026-12-25T10:34:20.414Z Score(Policies : TRANSPORT_PRIMARY&EVER_EVALUATED&IS_UNMETERED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 26460 firstValidated 26628 lastValidated 26628  lp{{InterfaceName: wlan0 LinkAddresses: [ fe80::ed53:b689:4585:8b54/64,10.0.2.16/24,fec0::b8cf:118f:156d:972a/64,fec0::e99b:6a0e:afc0:ca
+
+1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
+1: lo    inet6 ::1/128 scope host \       valid_lft forever preferred_lft forever
+2: dummy0    inet6 fe80::c4fd:1aff:fe08:7611/64 scope link \       valid_lft forever preferred_lft forever
+16: wlan0    inet 10.0.2.16/24 brd 10.0.2.255 scope global wlan0\       valid_lft forever preferred_lft forever
+16: wlan0    inet6 fec0::e99b:6a0e:afc0:ca5b/64 scope site temporary dynamic \       valid_lft 86378sec preferred_lft 14378sec
+16: wlan0    inet6 fec0::b8cf:118f:156d:972a/64 scope site dynamic mngtmpaddr stable-privacy \       valid_lft 86378sec preferred_lft 14378sec
+16: wlan0    inet6 fe80::ed53:b689:4585:8b54/64 scope link stable-privacy \       valid_lft forever preferred_lft forever
+10.0.2.0/24 dev wlan0 proto kernel scope link src 10.0.2.16 
+[init.svc.mdnsd]: [running]
+
+  -- 20 Sekunden spaeter
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 325 ms 
+  https://github.com/robots.txt -> 0 opaque 205 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 214 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 218 ms 
+  nativ: ok 5576
+  -- App neu gestartet
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 200 cors 889 ms 
+  https://github.com/robots.txt -> 0 opaque 205 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 742 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 747 ms 
+  nativ: ok 5576
+12-25 10:34:11.607   339   362 I netd    : interfaceGetCfg(wlan0) -> {InterfaceConfigurationParcel{ifName: wlan0, hwAddr: 02:15:b2:00:00:00, ipv4Addr: 0.0.0.0, prefixLength: 0, flags: [up, broadcast, multicast]}} <0.06ms>
+12-25 10:34:11.841   518   588 D SystemServerTimingAsync: InitThreadPoolExec:Update app-ops uidState in case package org.chromium.webview_shell changed
+12-25 10:34:11.841   518   588 D SystemServerInitThreadPool: Started executing Update app-ops uidState in case package org.chromium.webview_shell changed
+12-25 10:34:11.841   518   588 D SystemServerInitThreadPool: Finished executing Update app-ops uidState in case package org.chromium.webview_shell changed
+12-25 10:34:11.841   518   588 V SystemServerTimingAsync: InitThreadPoolExec:Update app-ops uidState in case package org.chromium.webview_shell changed took to complete: 0ms
+12-25 10:34:11.925   339   362 I netd    : tetherGetStats() -> {[]} <0.51ms>
+12-25 10:34:11.926   339   362 I netd    : registerUnsolicitedEventListener(interface:0x773b2685bd20) <0.01ms>
+12-25 10:34:11.927   339   362 I netd    : bandwidthSetGlobalAlert(2097152) <0.53ms>
+12-25 10:34:12.322   339   362 I netd    : firewallSetFirewallType(1) <0.01ms>
+12-25 10:34:12.326   339   362 I netd    : registerUnsolicitedEventListener(<interface>) <0.23ms>
+12-25 10:34:12.331   339   362 I netd    : networkSetPermissionForUser(1, [1002, 10095, 10116, 20095, 20116]) <0.00ms>
+12-25 10:34:12.331   339   362 I netd    : networkSetPermissionForUser(2, [1000, 1001, 1073, 2000, 10064, 10078, 10083, 10096, 10097, 10102, 10107, 10108, 20064, 20078, 20083, 20096, 20097, 20102, 20107, 20108]) <0.01ms>
+12-25 10:34:12.349   339   362 I netd    : tetherGetStats() -> {[]} <0.31ms>
+12-25 10:34:12.362   960   960 V WebViewLibraryLoader: RelroFileCreator (64bit = true), package: com.android.webview library: libwebviewchromium.so
+12-25 10:34:12.367   339   362 I netd    : tetherGetStats() -> {[]} <0.25ms>
+12-25 10:34:12.408   339   362 I netd    : tetherGetStats() -> {[]} <0.24ms>
+12-25 10:34:12.436   339   362 I netd    : tetherGetStats() -> {[]} <0.26ms>
+12-25 10:34:12.461   339   362 I netd    : tetherGetStats() -> {[]} <0.32ms>
+12-25 10:34:12.469   339   362 I netd    : registerUnsolicitedEventListener(interface:0x773b2685b640) <0.01ms>
+12-25 10:34:12.483   339   362 I netd    : registerUnsolicitedEventListener(interface:0x773b2685ca30) <0.01ms>
+12-25 10:34:12.486   339   362 I netd    : tetherGetStats() -> {[]} <0.20ms>
+12-25 10:34:12.502   835  1013 I RoleControllerServiceImpl: Adding package as default/fallback role holder, package: org.chromium.webview_shell, role: android.app.role.BROWSER
+12-25 10:34:12.509   518   518 V StorageManagerService: Package org.chromium.webview_shell does not have legacy storage
+12-25 10:34:12.516   339   362 I netd    : tetherGetStats() -> {[]} <0.27ms>
+12-25 10:34:12.549   339   362 I netd    : tetherGetStats() -> {[]} <0.24ms>
+
+  (37 s)
+ok    Neue Version installiert
+
+alles ok
