@@ -1,0 +1,73 @@
+Android 14 API 34 WebView 113.0.5672.136
+
+== Warum erreicht die WebView GitHub manchmal nicht?
+ok    Release 13 installiert
+  -- gleich nach dem Start
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 403 cors 320 ms 
+  https://github.com/robots.txt -> 0 opaque 810 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 742 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 756 ms 
+  nativ: Seite antwortet mit 403
+Active default network: 101
+  NetworkAgentInfo{network{100}  handle{432902426637}  ni{MOBILE[LTE] CONNECTED extra: epc.tmobile.com} created=2026-12-25T10:34:07.227Z Score(Policies : EVER_EVALUATED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 25132 lingering firstValidated 25769 lastValidated 25769  lp{{InterfaceName: eth0 LinkAddresses: [ 10.0.2.15/24 ] DnsAddresses: [ /10.0.2.3 ] Domains: null MTU: 1500 TcpBufferSizes: 2097152,629
+  NetworkAgentInfo{network{101}  handle{437197393933}  ni{WIFI CONNECTED extra: } created=2026-12-25T10:34:09.285Z Score(Policies : TRANSPORT_PRIMARY&EVER_EVALUATED&IS_UNMETERED&EVER_VALIDATED&IS_VALIDATED ; KeepConnected : 0)  created 26777 firstValidated 26888 lastValidated 26888  lp{{InterfaceName: wlan0 LinkAddresses: [ fe80::9ab1:d846:22ea:bdb/64,10.0.2.16/24,fec0::9bb1:6408:2feb:91b5/64,fec0::2a99:13d:b4d4:d2aa
+
+1: lo    inet 127.0.0.1/8 scope host lo\       valid_lft forever preferred_lft forever
+1: lo    inet6 ::1/128 scope host \       valid_lft forever preferred_lft forever
+2: dummy0    inet6 fe80::3869:deff:fe40:557f/64 scope link \       valid_lft forever preferred_lft forever
+15: eth0    inet 10.0.2.15/8 brd 10.255.255.255 scope global eth0\       valid_lft forever preferred_lft forever
+15: eth0    inet6 fec0::5054:ff:fe12:3456/64 scope site dynamic mngtmpaddr \       valid_lft 86376sec preferred_lft 14376sec
+15: eth0    inet6 fe80::5054:ff:fe12:3456/64 scope link \       valid_lft forever preferred_lft forever
+16: wlan0    inet 10.0.2.16/24 brd 10.0.2.255 scope global wlan0\       valid_lft forever preferred_lft forever
+16: wlan0    inet6 fec0::2a99:13d:b4d4:d2aa/64 scope site temporary dynamic \       valid_lft 86379sec preferred_lft 14379sec
+16: wlan0    inet6 fec0::9bb1:6408:2feb:91b5/64 scope site dynamic mngtmpaddr stable-privacy \       valid_lft 86379sec preferred_lft 14379sec
+16: wlan0    inet6 fe80::9ab1:d846:22ea:bdb/64 scope link stable-privacy \       valid_lft forever preferred_lft forever
+10.0.0.0/8 dev eth0 proto kernel scope link src 10.0.2.15 
+10.0.2.0/24 dev wlan0 proto kernel scope link src 10.0.2.16 
+[init.svc.mdnsd]: [running]
+
+  -- 20 Sekunden spaeter
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 403 cors 243 ms 
+  https://github.com/robots.txt -> 0 opaque 205 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 215 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 214 ms 
+  nativ: Seite antwortet mit 403
+  -- App neu gestartet
+  onLine true {"type":"wifi","eff":"4g","rtt":0}
+  https://api.github.com/repos/Djlover007/Fox-Proxy/releases/l -> 403 cors 766 ms 
+  https://github.com/robots.txt -> 0 opaque 205 ms 
+  https://www.cloudflare.com/cdn-cgi/trace -> 0 opaque 745 ms 
+  https://1.1.1.1/cdn-cgi/trace -> 0 opaque 751 ms 
+  nativ: Seite antwortet mit 403
+12-25 10:34:00.703   512   539 D SystemServerInitThreadPool: Started executing Update app-ops uidState in case package org.chromium.webview_shell changed
+12-25 10:34:00.703   512   539 D SystemServerInitThreadPool: Finished executing Update app-ops uidState in case package org.chromium.webview_shell changed
+12-25 10:34:00.703   512   539 V SystemServerTimingAsync: InitThreadPoolExec:Update app-ops uidState in case package org.chromium.webview_shell changed took to complete: 0ms
+12-25 10:34:00.792   335   357 I netd    : tetherGetStats() -> {[]} <0.39ms>
+12-25 10:34:00.793   335   357 I netd    : registerUnsolicitedEventListener(interface:0x7849eec5ff30) <0.01ms>
+12-25 10:34:00.794   335   357 I netd    : bandwidthSetGlobalAlert(2097152) <0.47ms>
+12-25 10:34:01.220   335   357 I netd    : firewallSetFirewallType(1) <0.00ms>
+12-25 10:34:01.221   335   357 I netd    : registerUnsolicitedEventListener(<interface>) <0.26ms>
+12-25 10:34:01.231   335   357 I netd    : networkSetPermissionForUser(1, [1002, 10094, 10117, 20094, 20117]) <0.01ms>
+12-25 10:34:01.231   335   357 I netd    : networkSetPermissionForUser(2, [1000, 1001, 1073, 2000, 10065, 10078, 10085, 10096, 10097, 10099, 10107, 10108, 20065, 20078, 20085, 20096, 20097, 20099, 20107, 20108]) <0.00ms>
+12-25 10:34:01.256   335   357 I netd    : tetherGetStats() -> {[]} <0.31ms>
+12-25 10:34:01.260   955   955 V WebViewLibraryLoader: RelroFileCreator (64bit = true), package: com.android.webview library: libwebviewchromium.so
+12-25 10:34:01.277   335   357 I netd    : tetherGetStats() -> {[]} <0.23ms>
+12-25 10:34:01.317   335   357 I netd    : tetherGetStats() -> {[]} <0.28ms>
+12-25 10:34:01.330   335   357 I netd    : tetherGetStats() -> {[]} <0.22ms>
+12-25 10:34:01.345   335   357 I netd    : tetherGetStats() -> {[]} <0.19ms>
+12-25 10:34:01.373   335   357 I netd    : tetherGetStats() -> {[]} <0.21ms>
+12-25 10:34:01.383   335   357 I netd    : registerUnsolicitedEventListener(interface:0x7849eec61270) <0.01ms>
+12-25 10:34:01.393   335   357 I netd    : tetherGetStats() -> {[]} <0.23ms>
+12-25 10:34:01.399   335   357 I netd    : registerUnsolicitedEventListener(interface:0x7849eec5f900) <0.01ms>
+12-25 10:34:01.402   845  1008 I RoleControllerServiceImpl: Adding package as default/fallback role holder, package: org.chromium.webview_shell, role: android.app.role.BROWSER
+12-25 10:34:01.412   512   512 V StorageManagerService: Package org.chromium.webview_shell does not have legacy storage
+12-25 10:34:01.415   335   357 I netd    : tetherGetStats() -> {[]} <0.20ms>
+12-25 10:34:01.728   335   357 I netd    : interfaceSetEnableIPv6(wlan0, false) <0.10ms>
+12-25 10:34:01.728   335   357 I netd    : interfaceClearAddrs(wlan0) <0.10ms>
+
+  (36 s)
+ok    Neue Version installiert
+
+alles ok
