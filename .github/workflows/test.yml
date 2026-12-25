@@ -60,12 +60,13 @@ jobs:
           baue 802 rot2.apk;   FOX_SIGN="$(sed -E 's/(.{70})/\1\n/g' gut.geheim)" bash signing/fox-sign.sh rot2.apk $KS gut.fp # mit Zeilenumbrüchen eingefügt
           baue 803 falsch.apk
           baue 804 boese.apk;  FOX_SIGN="$(cat boese.geheim)" bash signing/fox-sign.sh boese.apk $KS boese.fp
+          baue 805 fremd.apk;  P=$(cut -d: -f1 boese.geheim) $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner sign --ks boese.p12 --ks-type PKCS12 --ks-key-alias fox --ks-pass env:P fremd.apk
           echo "== Fehlgriffe bei GitHub müssen den Bau abbrechen"
           nein() { cp neu.apk x.apk; if env "$@" bash signing/fox-sign.sh x.apk $KS gut.fp > nein.txt 2>&1; then echo "FEHLT nicht abgebrochen: $N"; cat nein.txt; exit 1; else cmp -s x.apk neu.apk || { echo "FEHLT APK trotzdem veraendert: $N"; exit 1; }; echo "ok    $N: $(grep -o '::error::.*' nein.txt | head -1)"; fi; }
           N="Schluessel einer anderen App" nein FOX_SIGN="$(cat boese.geheim)"; N="abgeschnitten" nein FOX_SIGN="$(head -c 3000 gut.geheim)"; N="nur ein Stueck" nein FOX_SIGN="hallo"; N="falsches Passwort" nein FOX_SIGN="x$(cat gut.geheim)"
           touch aktiv; N="Geheimnis fehlt nach dem Wechsel" nein FOX_SIGN= FOX_AKTIV=$PWD/aktiv; rm aktiv
           cp neu.apk x.apk; bash signing/fox-sign.sh x.apk $KS gut.fp; cmp x.apk neu.apk && echo "ok    Probelauf laesst die APK unveraendert"
-          rm -f *.geheim *.p12 x.apk nein.txt
+          rm -f *.geheim *.p12 *.idsig x.apk nein.txt
           ls -la *.apk welt
       - uses: actions/upload-artifact@v4
         with:

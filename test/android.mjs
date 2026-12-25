@@ -31,7 +31,7 @@ let tapN = 0; const key = k => sh('input keyevent ' + k);
 class Page {
   constructor(ws, t) { this.ws = ws; this.t = t; this.n = 0; this.w = new Map(); ws.on('message', m => { const j = JSON.parse(m); const f = this.w.get(j.id); if (f) { this.w.delete(j.id); f(j); } }); ws.on('close', () => { for (const f of this.w.values()) f({ error: { message: 'Verbindung zu' } }); this.w.clear(); }); ws.on('error', () => {}); }
   cmd(method, params, ms = 60000) { return new Promise((ok, no) => { const id = ++this.n, t = setTimeout(() => { this.w.delete(id); no(new Error('Zeit: ' + method)); }, ms); this.w.set(id, j => { clearTimeout(t); j.error ? no(new Error(j.error.message)) : ok(j.result); }); try { this.ws.send(JSON.stringify({ id, method, params: params || {} })); } catch (e) { no(e); } }); }
-  async ev(expression, ms) { const r = await this.cmd('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, ms); if (r.exceptionDetails) { const x = r.exceptionDetails.exception || {}; throw new Error((x.description || (x.value && (x.value.message || JSON.stringify(x.value))) || r.exceptionDetails.text || '?').slice(0, 400)); } return r.result.value; }
+  async ev(expression, ms) { if (API < 28) expression = `Promise.resolve((0,eval)(${JSON.stringify(expression)}))`; /* alte WebView wartet nur auf echte Promises */ const r = await this.cmd('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, ms); if (r.exceptionDetails) { const x = r.exceptionDetails.exception || {}; throw new Error((x.description || (x.value && (x.value.message || JSON.stringify(x.value))) || r.exceptionDetails.text || '?').slice(0, 400)); } return r.result.value; }
   close() { try { this.ws.close(); } catch (e) {} }
 }
 const pidOf = () => { const x = sh('pidof ' + PKG).trim(); return /^\d/.test(x) ? x.split(/\s+/)[0] : ''; };
@@ -80,7 +80,7 @@ if (want('signatur')) await step('Schluesselwechsel', async () => {
   const daten = `JSON.stringify([favs.map(f=>[f.port,f.pass,f.note||""]),abos.map(a=>[a.name,a.key||""]),set.timeout,SEC,!!localStorage.getItem('fp-favs')])`;
   T('Version 11 installiert', /Success/.test(inst('alt11.apk')) && code() === 11, code()); sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`); await start();
   await app.ev(`set.autoUpd=false;favs=[{type:'socks5',host:'${H}',port:${P.socks5_pw},user:'bob',pass:'geheim',note:'gekauft',st:'wait',r:null}];abos=[{id:'a2',name:'Plain Proxies',kind:'plain',url:PLAIN.home,type:'auto',every:24,last:Date.now(),key:'${A.KEY}',opt:plainOpt({n:5}),plans:[],gen:{}}];set.timeout=5;saveSet();saveSec('fp-abos',abos);persist();flushAll().then(()=>1)`); await sleep(800); const vor = await app.ev(daten); T('Daten liegen verschluesselt', /true,false\]$/.test(vor), vor);
-  if (NEUN) { const r = await update('rot.apk', 801); T('Version 11 lehnt den neuen Schluessel noch ab, deshalb erst Version 12', /Signatur passt nicht/.test(r) && code() === 11, r); }
+  if (API > 28) { const r = await update('rot.apk', 801); T('Version 11 lehnt den neuen Schluessel noch ab, deshalb erst Version 12', /Signatur passt nicht/.test(r) && code() === 11, r); }
   let r = await update('neu.apk', 800); T('Update auf Version 12 in der App (alter Schluessel)', r === 'ok' && await app.ev(daten) === vor, [r, await app.ev(daten)]);
   r = await update('rot.apk', 801); T('Update mit neuem Schluessel in der App', r === 'ok', r); T('Alle Daten noch da, auch die verschluesselten', await app.ev(daten) === vor, await app.ev(daten)); shot('sig-nach-wechsel');
   const sig = (/signatures=PackageSignatures\{[^\n]*/.exec(sh('dumpsys package ' + PKG)) || [''])[0]; say('  ' + sig.slice(0, 300)); if (NEUN) T('Android kennt den Wechsel (alter Schluessel nur noch in der Vorgeschichte)', !/past signatures:\[\]/.test(sig) && /past signatures:\[/.test(sig) || /version:[34]/.test(sig), sig.slice(0, 200));
@@ -88,8 +88,11 @@ if (want('signatur')) await step('Schluesselwechsel', async () => {
     r = inst('falsch.apk'); T('Gefaelschtes Update mit dem alten, offenen Schluessel: Android lehnt ab', /INCOMPATIBLE|signatures do not match/i.test(r) && code() === 801, r.slice(-220)); r = await update('falsch.apk', 803); T('... und die App selbst auch', /kein echtes Update/.test(r) && code() === 801, r);
     r = inst('boese.apk'); T('Vom alten auf einen fremden Schluessel gewechselt: Android lehnt ab', /INCOMPATIBLE|signatures do not match/i.test(r) && code() === 801, r.slice(-220)); r = await update('boese.apk', 804); T('... und die App selbst auch', /kein echtes Update/.test(r) && code() === 801, r);
   }
+  r = inst('fremd.apk'); T('Ganz fremder Schluessel: Android lehnt ab', /INCOMPATIBLE|signatures do not match/i.test(r) && code() === 801, r.slice(-220)); r = await update('fremd.apk', 805); T('... und die App selbst auch', /kein echtes Update/.test(r) && code() === 801, r);
+  T('Danach laeuft die App normal weiter', await app.ev(daten) === vor);
   r = await update('rot2.apk', 802); T('Naechstes normales Update mit dem neuen Schluessel', r === 'ok' && await app.ev(daten) === vor, [r, code()]); shot('sig-ende');
   if (!NEUN) say('  Vor Android 9 zaehlt nur der alte Schluessel, ein gefaelschtes Update ginge dort weiter: ' + inst('falsch.apk').slice(-160)); sh('pm uninstall ' + PKG);
+  if (API === 28) { inst('alt11.apk'); sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`); await start(); await app.ev('set.autoUpd=false;saveSet();1'); r = await update('rot.apk', 801); T('Android 9: Version 11 nimmt den neuen Schluessel auch direkt', r === 'ok', r); sh('pm uninstall ' + PKG); }
 });
 const APK = want('echt') ? 'echt.apk' : 'neu.apk';
 T('Neue Version installiert', /Success/.test(adb('install', '-r', '-g', APK))); adb('logcat', '-c'); adb('logcat', '-b', 'crash', '-c'); await start(); shot('start'); await app.ev("set.autoUpd=false;saveSet();1");

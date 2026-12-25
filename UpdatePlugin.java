@@ -197,6 +197,11 @@ public class UpdatePlugin extends Plugin {
         return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
     }
 
+    private static Signature[] signers(PackageInfo p) {
+        if (Build.VERSION.SDK_INT < 28) return p.signatures;
+        return p.signingInfo == null ? null : p.signingInfo.getApkContentsSigners();
+    }
+
     /** Schluesselwechsel: Steht der Schluessel der installierten App in der Vorgeschichte der neuen APK? */
     private static boolean knows(PackageInfo p, Signature old) {
         if (Build.VERSION.SDK_INT < 28 || p.signingInfo == null || !p.signingInfo.hasPastSigningCertificates()) return false;
@@ -209,7 +214,9 @@ public class UpdatePlugin extends Plugin {
     private String check(Context ctx, File f) {
         try {
             PackageManager pm = ctx.getPackageManager();
-            int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : 0;
+            // Android 9 liest die Signatur einer Datei nur, wenn man auch auf die alte Art danach fragt
+            int flags = (Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : 0)
+                | (Build.VERSION.SDK_INT <= 28 ? PackageManager.GET_SIGNATURES : 0);
             PackageInfo ai = pm.getPackageArchiveInfo(f.getAbsolutePath(), flags);
             if (ai == null) {
                 return "Android kann die Datei nicht lesen (" + f.length() + " Bytes). Sie ist defekt oder passt nicht zu diesem Handy.";
@@ -221,12 +228,10 @@ public class UpdatePlugin extends Plugin {
             if (codeOf(ai) <= codeOf(cur)) {
                 return "Die Datei ist nicht neuer (Version " + codeOf(ai) + ", installiert " + codeOf(cur) + ").";
             }
-            if (Build.VERSION.SDK_INT >= 28 && ai.signingInfo != null && cur.signingInfo != null) {
-                Signature[] a = ai.signingInfo.getApkContentsSigners();
-                Signature[] b = cur.signingInfo.getApkContentsSigners();
-                if (a != null && b != null && a.length > 0 && b.length > 0 && !a[0].equals(b[0]) && !knows(ai, b[0])) {
-                    return "Das ist kein echtes Update von Fox Proxy: Die Signatur passt nicht. Es wurde nichts installiert.";
-                }
+            Signature[] a = signers(ai);
+            Signature[] b = signers(cur);
+            if (a != null && b != null && a.length > 0 && b.length > 0 && !a[0].equals(b[0]) && !knows(ai, b[0])) {
+                return "Das ist kein echtes Update von Fox Proxy: Die Signatur passt nicht. Es wurde nichts installiert.";
             }
         } catch (Exception e) {
             // Pruefung nicht moeglich: Installation trotzdem versuchen
