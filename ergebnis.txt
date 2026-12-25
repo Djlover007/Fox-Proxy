@@ -1,0 +1,62 @@
+Android 11 API 30 WebView 83.0.4103.120
+
+== Zertifikate fuer alte Handys (OldCerts)
+ok    Geraet kennt die Stelle nicht: abgelehnt  | SSLHandshakeException: java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.
+ok    Stelle ist mitgegeben: klappt  | 200 10.0.2.2
+ok    Weder Geraet noch mitgegebenes Zertifikat kennen sie: abgelehnt  | SSLHandshakeException: java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.
+ok    Zertifikat bekannt, gilt aber fuer eine andere Seite: abgelehnt  | SSLPeerUnverifiedException: Hostname 10.0.2.2 not verified:
+ok    Neueste APK bei GitHub, normal  | 200 release-assets.githubusercontent.com
+ok    Neueste APK bei GitHub, mit OldCerts  | 200 release-assets.githubusercontent.com
+ok    Neueste APK bei GitHub, Zertifikate des Geraets gelten weiter  | 200 release-assets.githubusercontent.com
+ok    Allein mit ISRG Root X1 gilt GitHubs Download-Rechner als echt  | 3 Zertifikate, zuletzt von CN=ISRG Root X1,O=Internet Security Research Group,C=US
+ok    Gegenprobe: ohne ISRG Root X1 nicht  | java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.
+ok    Alle neun Pruefungen gelaufen  | 9
+  (1 s)
+
+== Update-Suche
+ok    Test-APK installiert
+ok    Echtes GitHub antwortet  | {"ver":14,"url":"https://github.com/Djlover007/Fox-Proxy/releases/download/build-14/FoxProxy.apk","size":4417503,"done":false,"notes":["Die App findet Updates jetzt auch dann, wenn GitHub deiner Internet-Adresse gerade keine Auskunft gibt. Das passiert mit VPN schnell, weil sich viele die Adresse teilen","Suche und Download gehen jetzt auch auf alten Handys","War beim Start kein Internet da, sucht die App beim nächsten Start gleich nochmal","Klare Meldungen, wenn eine Version noch gebaut wird oder GitHub nicht antwortet","Der Hinweis auf ein Update nimmt dir kein offenes Fenster mehr weg"]}
+  Datei am Release: { "version": 14, "file": "FoxProxy.apk", "size": 4417503, "notes": [ "Die App findet Updates jetzt auch dann, wenn GitHub deiner Internet-Adresse gerade keine Auskunft gibt. Das passiert mit VPN schne
+  Schnittstelle: 200  PING api.github.com (4.249.131.166) 56(84) bytes of data.
+  AbortController: function
+ok    Stundenlimit erreicht: Datei am Release springt ein  | {"ms":45,"sheet":"Neues Update bereit Version 900 Installiert: 13 · 4,2 MB Was ist neu Neu aus der Datei Umlaute: äöüß „ja“ Jetzt aktualisieren Später","toast":"","url":"http://10.0.2.2:8600/gh/Djlover007/Fox-Proxy/releases/download/build-900/FoxProxy.apk"}
+ok    Schnittstelle antwortet nie: trotzdem sofort da  | 47
+ok    Datei fehlt: Schnittstelle springt ein  | {"ms":92,"sheet":"Neues Update bereit Version 900 Installiert: 13 · 4,2 MB Was ist neu Neu aus der Schnittstelle Zweiter Punkt Jetzt aktualisieren Später","toast":"","url":"https://10.0.2.2:8601/gh/Djlover007/Fox-Proxy/releases/download/build-900/FoxProxy.apk"}
+ok    Fremder Pfad in der Datei wird nicht genommen  | {"ms":78,"sheet":"Neues Update bereit Version 900 Installiert: 13 · 4,2 MB Was ist neu Neu aus der Schnittstelle Zweiter Punkt Jetzt aktualisieren Später","toast":"","url":"https://10.0.2.2:8601/gh/Djlover007/Fox-Proxy/releases/download/build-900/FoxProxy.apk"}
+ok    Release noch im Bau  | {"ms":105,"sheet":"","toast":"Version 900 wird gerade noch gebaut. Versuch es in ein paar Minuten nochmal.","url":""}
+ok    Beides geht nicht: klare Meldung, nicht gemerkt  | {"ms":91,"sheet":"","toast":"GitHub antwortet gerade nicht. Prüfe dein Internet, schalte ein VPN kurz aus oder versuch es später nochmal. (Seite antwortet mit 404, GitHub 403)","url":""}
+ok    Neueste Version  | {"ms":46,"sheet":"","toast":"Du hast die neueste Version (13).","url":""}
+  Netz aus
+ok    Start ohne Internet: Suche nicht als erledigt gemerkt, keine Meldung  | 0
+  Netz an
+ok    Naechster Start mit Internet: sucht gleich nochmal  | 1798198779075
+ok    Version 5 installiert  | 5
+ok    Update meldet sich beim Start von selbst  | 14
+  Android hat die App beim Umschalten beendet, wieder geoeffnet
+ok    Schalter "Apps installieren" an
+ok    Ueber Einstellungen > App-Update gefunden  | {"ver":14,"url":"https://github.com/Djlover007/Fox-Proxy/releases/download/build-14/FoxProxy.apk","size":4417503,"done":false,"notes":["Die App findet Updates jetzt auch dann, wenn GitHub deiner Internet-Adresse gerade keine Auskunft gibt. Das passiert mit VPN schnell, weil sich viele die Adresse teilen","Suche und Download gehen jetzt auch auf alten Handys","War beim Start kein Internet da, sucht die App beim nächsten Start gleich nochmal","Klare Meldungen, wenn eine Version noch gebaut wird oder GitHub nicht antwortet","Der Hinweis auf ein Update nimmt dir kein offenes Fenster mehr weg"]}
+ok    Neuestes Release geladen und installiert, Daten noch da  | [14,"[[[8308,\"geheim\",\"gekauft\"]],[[\"Plain Proxies\",\"pp_live_FUCHSGEHEIM0123456789abcdef\"]],5,true,false]"]
+  (81 s)
+
+== Echtes Update vom vorigen auf das neueste Release
+ok    Neuestes Release  | https://github.com/Djlover007/Fox-Proxy/releases/tag/build-14
+ok    Voriges Release installiert  | 13
+ok    App meldet das Update beim Start von selbst  | true
+ok    Daten liegen verschluesselt  | [[[8308,"geheim","gekauft"]],[["Plain Proxies","pp_live_FUCHSGEHEIM0123456789abcdef"]],5,true,false]
+  Android hat die App beim Umschalten beendet, wieder geoeffnet
+ok    Schalter "Apps installieren" an
+ok    App findet das Update ueber Einstellungen > App-Update  | {"ver":14,"url":"https://github.com/Djlover007/Fox-Proxy/releases/download/build-14/FoxProxy.apk","size":4417503,"done":false,"notes":["Die App findet Updates jetzt auch dann, wenn GitHub deiner Internet-Adresse gerade keine Auskunft gibt. Das passiert mit VPN schnell, weil sich viele die Adresse teilen","Suche und Download gehen jetzt auch auf alten Handys","War beim Start kein Internet da, sucht die App beim nächsten Start gleich nochmal","Klare Meldungen, wenn eine Version noch gebaut wird oder GitHub nicht antwortet","Der Hinweis auf ein Update nimmt dir kein offenes Fenster mehr weg"]}
+ok    Update geladen und installiert  | 14
+ok    Alle Daten noch da, auch die verschluesselten  | [[[8308,"geheim","gekauft"]],[["Plain Proxies","pp_live_FUCHSGEHEIM0123456789abcdef"]],5,true,false]
+  signatures=PackageSignatures{8a5eaa version:3, signatures:[2c6d45ad], past signatures:[bf85f60b flags: 17, 2c6d45ad flags: 17]}
+ok    Neuer Schluessel gilt, der alte steht nur noch in der Vorgeschichte  | signatures=PackageSignatures{8a5eaa version:3, signatures:[2c6d45ad], past signatures:[bf85f60b flags: 17, 2c6d45ad flags: 17]}
+ok    Gefaelschtes Update mit dem alten, offenen Schluessel: Android lehnt ab  | Performing Streamed Install ~ adb: failed to install neu.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package de.foxproxy.app signatures do not match previously installed version; ignoring!] ~  ~ 
+ok    ... und die App selbst auch  | Das ist kein echtes Update von Fox Proxy: Die Signatur passt nicht. Es wurde nichts installiert.
+ok    Suche in der neuen Version laeuft  | Du hast die neueste Version (14).
+ok    Datei am Release lesbar  | { ~  "version": 14, ~  "file": "FoxProxy.apk", ~  "size": 4417503, ~  "notes": [ ~   "Die App findet Updates jetzt auch dann, wenn GitHub deiner Internet-Adresse gerade keine Auskunft gibt. Das passiert mit VPN schnell, weil sich viele die Adresse teilen", ~   "Suche und Download gehen jetzt auch auf alten Handys", ~   "War beim Start kein Internet da, sucht die App beim nächsten Start gleich nochmal", ~   "Klare Meldungen, wenn eine Version noch gebaut wird oder GitHub nicht antwortet", ~   "Der Hinweis auf ein Update nimmt dir kein offenes Fenster mehr weg" ~  ] ~ } ~ 
+ok    Version 11 installiert  | 11
+ok    Von Version 11: neue APK einfach darueber installiert, Daten bleiben  | ["Performing Streamed Install\nSuccess",14,"[[[8308,\"geheim\",\"gekauft\"]],[[\"Plain Proxies\",\"pp_live_FUCHSGEHEIM0123456789abcdef\"]],5,true,false]"]
+  (57 s)
+ok    Neue Version installiert
+
+alles ok
