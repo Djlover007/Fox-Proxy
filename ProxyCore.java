@@ -833,6 +833,34 @@ public class ProxyCore {
         }
     }
 
+    /**
+     * Schnittstelle eines Anbieters: eigene Kopfzeilen, auch POST, Antwort auch bei Fehlern. Folgt keiner Weiterleitung,
+     * damit der Schluessel nur bei dem Anbieter ankommt, fuer den er gedacht ist.
+     */
+    static JSONObject api(String url, String method, JSONObject head, String body) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(40000);
+        c.setRequestMethod("POST".equals(method) ? "POST" : "GET");
+        c.setRequestProperty("User-Agent", "FoxProxy (Android)");
+        for (Iterator<String> it = head.keys(); it.hasNext(); ) { String k = it.next(); c.setRequestProperty(k, head.getString(k)); }
+        try {
+            if (!body.isEmpty()) {
+                byte[] b = body.getBytes(StandardCharsets.UTF_8);
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(b.length);
+                try (OutputStream os = c.getOutputStream()) { os.write(b); }
+            }
+            int code = c.getResponseCode(), max = 8 * 1024 * 1024;
+            Sink b = new Sink(max);
+            try (InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream()) { if (is != null) copy(is, b, max); }
+            return new JSONObject().put("status", code).put("text", new String(b.out.toByteArray(), StandardCharsets.UTF_8));
+        } finally {
+            c.disconnect();
+        }
+    }
+
     // ------------------------------------------------------------ Pruefung eines Proxys
 
     private static class Hit {

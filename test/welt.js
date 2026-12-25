@@ -49,11 +49,12 @@ setTimeout(()=>{o.textContent='fertig '+JSON.stringify({c,an,aus:aus.length})},5
 const servers = [];
 const listen = (s, port) => new Promise((ok, no) => { s.on('error', no); s.listen(port, '0.0.0.0', () => { servers.push(s); ok(); }); });
 const out = (host, port, cb) => { const s = net.connect({ host: ['localhost', '10.0.2.2'].includes(host) ? '127.0.0.1' : host, port, localAddress: /^(localhost|127\.|10\.0\.2\.2)/.test(host) ? '127.0.0.2' : undefined }, cb); s.on('error', () => {}); return s; };
-/** o: auth, via, xff(ip => wert), tamper, mitm, noConnect, redirect, slow */
+const passt = (o, q) => { const c = Buffer.from(String(q.headers['proxy-authorization'] || '').replace(/^Basic /, ''), 'base64') + ''; return typeof o.auth === 'function' ? o.auth(c) : c === o.auth; };
+/** o: auth (Text oder Funktion), via, xff(ip => wert), tamper, mitm, noConnect, redirect, slow */
 function httpProxy(o = {}) {
   const s = http.createServer((q, r) => {
     const go = () => {
-      if (o.auth && q.headers['proxy-authorization'] !== 'Basic ' + Buffer.from(o.auth).toString('base64')) { r.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="t"' }); return r.end(); }
+      if (o.auth && !passt(o, q)) { r.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="t"' }); return r.end(); }
       if (!/^http:/.test(q.url)) { r.writeHead(400); return r.end(); }
       if (o.redirect) { r.writeHead(302, { Location: 'http://werbung.example/' }); return r.end(); }
       const u = new URL(q.url), h = Object.assign({}, q.headers); delete h['proxy-authorization']; delete h['proxy-connection'];
@@ -69,7 +70,7 @@ function httpProxy(o = {}) {
   });
   s.on('connect', (q, c, head) => {
     c.on('error', () => {});
-    if (o.auth && q.headers['proxy-authorization'] !== 'Basic ' + Buffer.from(o.auth).toString('base64')) return c.end('HTTP/1.1 407 Auth\r\n\r\n');
+    if (o.auth && !passt(o, q)) return c.end('HTTP/1.1 407 Auth\r\n\r\n');
     if (o.noConnect) return c.end('HTTP/1.1 403 Forbidden\r\n\r\n');
     const [h, p] = q.url.split(/:(?=\d+$)/);
     if (o.mitm) { c.write('HTTP/1.1 200 OK\r\n\r\n'); const t = new tls.TLSSocket(c, Object.assign({ isServer: true }, cert('boese'))); t.on('error', () => {}); return t.on('data', () => t.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi')); }
@@ -82,7 +83,7 @@ function socks5(o = {}) {
   return net.createServer(c => { let step = 0; c.on('error', () => {});
     c.on('data', function f(d) {
       if (step === 0) { if (d[0] !== 5) return c.destroy(); const m = d.subarray(2, 2 + d[1]); if (o.auth && !m.includes(2)) return c.end(Buffer.from([5, 255])); step = o.auth ? 1 : 2; return c.write(Buffer.from([5, o.auth ? 2 : 0])); }
-      if (step === 1) { const u = d.subarray(2, 2 + d[1]) + '', p = d.subarray(3 + d[1], 3 + d[1] + d[2 + d[1]]) + ''; const ok = u + ':' + p === o.auth; step = 2; c.write(Buffer.from([1, ok ? 0 : 1])); if (!ok) c.end(); return; }
+      if (step === 1) { const u = d.subarray(2, 2 + d[1]) + '', p = d.subarray(3 + d[1], 3 + d[1] + d[2 + d[1]]) + ''; const ok = typeof o.auth === 'function' ? o.auth(u + ':' + p) : u + ':' + p === o.auth; step = 2; c.write(Buffer.from([1, ok ? 0 : 1])); if (!ok) c.end(); return; }
       c.removeListener('data', f); c.pause(); const h = d[3] === 3 ? d.subarray(5, 5 + d[4]) + '' : [...d.subarray(4, 8)].join('.'), port = d.readUInt16BE(d[3] === 3 ? 5 + d[4] : 8);
       const t = out(h, port, () => { c.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0])); c.pipe(t); t.pipe(c); }); t.on('error', () => c.end(Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]))); t.on('close', () => c.destroy()); c.on('close', () => t.destroy());
     }); });
@@ -119,5 +120,5 @@ async function netz(an) {
   st.meAn = st.geoAn = st.traceAn = an;
   if (!an) { st.ls.close(); if (st.ls.closeAllConnections) st.ls.closeAllConnections(); } else { st.ls = httpProxy({ slow: 900 }); await listen(st.ls, P.langsam); }
 }
-module.exports = { start, netz, stop: () => servers.forEach(s => s.close()), st, P, OWN, EXIT, dienste, ca: () => { cert('gut'); return DIR + '/gut.pem'; }, jks: () => { cert('gut'); const f = DIR + '/ts.jks'; if (!fs.existsSync(f)) execFileSync('keytool', ['-importcert', '-noprompt', '-alias', 'gut', '-file', DIR + '/gut.pem', '-keystore', f, '-storepass', 'changeit'], { stdio: 'ignore' }); return f; } };
+module.exports = { listen, httpProxy, socks5, start, netz, stop: () => servers.forEach(s => s.close()), st, P, OWN, EXIT, dienste, ca: () => { cert('gut'); return DIR + '/gut.pem'; }, jks: () => { cert('gut'); const f = DIR + '/ts.jks'; if (!fs.existsSync(f)) execFileSync('keytool', ['-importcert', '-noprompt', '-alias', 'gut', '-file', DIR + '/gut.pem', '-keystore', f, '-storepass', 'changeit'], { stdio: 'ignore' }); return f; } };
 if (require.main === module) start().then(() => console.log('laeuft', P));

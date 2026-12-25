@@ -35,10 +35,10 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Android-Technik in normaler Java-Umgebung
-        run: node test/kern.js java
+        run: node test/finder.js && node test/kern.js java
       - name: Projekt vorbereiten
         run: |
-          mkdir -p www && cp index.html qrcode.js www/
+          mkdir -p www && cp index.html qrcode.js finder.js www/
           sed -i "s#__REPO__#${{ github.repository }}#" www/index.html
           npm install && npx cap add android
           pip install pillow && python3 make-icons.py
@@ -49,7 +49,7 @@ jobs:
           (cd android && chmod +x gradlew && ./gradlew assembleDebug -q) && cp $O echt.apk
           WELT_DIR=$PWD/welt node test/testwelt-apk.js
           (cd android && ./gradlew assembleDebug -q) && cp $O neu.apk
-          curl -sSL -o alt7.apk https://github.com/${{ github.repository }}/releases/download/build-7/FoxProxy.apk
+          curl -sSL -o alt8.apk https://github.com/${{ github.repository }}/releases/download/build-8/FoxProxy.apk
           ls -la *.apk welt
       - uses: actions/upload-artifact@v4
         with:
@@ -66,15 +66,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: a34, api: 34, nur: "update,test,offline" }
-          - { name: b34, api: 34, nur: "dienst" }
-          - { name: c34, api: 34, nur: "browser,neustart" }
-          - { name: d34, api: 34, nur: "echt" }
-          - { name: a28, api: 28, nur: "update,test,neustart" }
-          - { name: b28, api: 28, nur: "dienst,offline", dauer: 500 }
-          - { name: c30, api: 30, nur: "browser" }
-          - { name: c35, api: 35, art: google_apis, nur: "browser,neustart" }
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur anbieter]') && '[{"name":"a34","api":34,"nur":"anbieter"},{"name":"a28","api":28,"nur":"anbieter"},{"name":"c35","api":35,"art":"google_apis","nur":"anbieter"}]' ||
+          '[{"name":"a34","api":34,"nur":"update,test,anbieter,offline"},{"name":"b34","api":34,"nur":"dienst"},{"name":"c34","api":34,"nur":"browser,neustart"},{"name":"d34","api":34,"nur":"echt"},{"name":"a28","api":28,"nur":"update,test,anbieter,neustart"},{"name":"b28","api":28,"nur":"dienst,offline","dauer":500},{"name":"c30","api":30,"nur":"browser"},{"name":"c35","api":35,"art":"google_apis","nur":"browser,neustart,anbieter"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -117,7 +110,7 @@ jobs:
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-ergebnis-${{ matrix.name }}
 
   windows:
-    if: "!contains(github.event.head_commit.message, '[nur android]') && !contains(github.event.head_commit.message, '[nur echt]')"
+    if: "!contains(github.event.head_commit.message, '[nur android]') && !contains(github.event.head_commit.message, '[nur anbieter]') && !contains(github.event.head_commit.message, '[nur echt]')"
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -130,7 +123,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
-          mkdir -p windows/app && cp index.html qrcode.js windows/app/ && cd windows
+          mkdir -p windows/app && cp index.html qrcode.js finder.js windows/app/ && cd windows
           node -e "const f='package.json',p=require('./'+f);p.version='1.800.0';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
           npm install && npm install --no-save playwright-core && npx electron-builder --win dir --x64 --publish never
       - name: Selbsttest
@@ -153,7 +146,7 @@ jobs:
           D=$(cygpath -m "$PWD"); export WELT_DIR="$(cygpath -m "$RUNNER_TEMP")/welt" NODE_PATH="$D/windows/node_modules" SHOTS="$D/ergebnis" MSYS_NO_PATHCONV=1
           export NODE_EXTRA_CA_CERTS=$(node -e "console.log(require('./test/welt.js').ca())")
           export FOX_EXE="$D/windows/dist/win-unpacked/Fox Proxy.exe"
-          node test/kern.js; node test/desktop.js
+          node test/kern.js; node test/desktop.js; node test/plain.js
       - name: Bilder in den Zweig "test-ergebnis-win" legen
         if: always()
         shell: bash

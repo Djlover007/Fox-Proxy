@@ -41,8 +41,9 @@ public class ExpiryWorker extends Worker {
                 if (step.isEmpty() || step.equals(told.optString(k))) continue;
                 told.put(k, step);
                 String note = x.optString("note", "");
-                ProxyWorker.show(c, 5000 + i, d < 0 ? "Proxy abgelaufen" : d == 0 ? "Proxy läuft heute ab" : d == 1 ? "Proxy läuft morgen ab"
-                        : "Proxy läuft in " + d + " Tagen ab", x.optString("name") + (note.isEmpty() ? "" : " · " + note));
+                String who = x.optBoolean("many") ? "Proxys laufen " : "Proxy läuft ";
+                ProxyWorker.show(c, 5000 + i, d < 0 ? (x.optBoolean("many") ? "Proxys abgelaufen" : "Proxy abgelaufen") : who + (d == 0 ? "heute ab" : d == 1 ? "morgen ab" : "in " + d + " Tagen ab"),
+                        x.optString("name") + (note.isEmpty() ? "" : " · " + note));
             }
             sp.edit().putString("told", told.toString()).apply();
         } catch (Exception ignored) {}

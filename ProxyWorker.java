@@ -88,7 +88,7 @@ public class ProxyWorker extends Worker {
         }
         Map<String, String> lists = new ConcurrentHashMap<>();
         for (JSONObject x : all) {
-            String key = x.optString("key"), name = x.optString("host") + ":" + x.optInt("port");
+            String key = x.optString("key"), name = x.optString("host") + ":" + x.optInt("port") + x.optString("tag");
             JSONObject r = o.res.get(key), p = prev.optJSONObject(key);
             if (r == null) continue;
             boolean ok = r.optBoolean("ok"), known = true, was;
