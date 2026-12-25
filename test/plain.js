@@ -9,6 +9,7 @@ const W = require('./welt.js'), A = require('./anbieter.js'), { launch, T, sleep
   const gen = () => pl.calls.filter(x => /generate/.test(x)).length;
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(430, 900)); await sleep(300);
   T('Echte Adresse eingebaut', await ev("PLAIN.api==='https://dashboard.plainproxies.com/api/user'&&PLAIN.keys==='https://dashboard.plainproxies.com/account/api-keys'"));
+  if (process.env.CI) console.log('  echte Schnittstelle: ' + await ev("P.api({url:PLAIN.api+'/plans?per_page=1',method:'GET',headers:{'X-API-KEY':'fox-proxy-test-kein-konto','Accept':'application/json'},body:''}).then(r=>r.status+' '+r.text.slice(0,300),e=>'E '+e.message)") + '\n  Meldung in der App: ' + await ev("plainPlans('fox-proxy-test-kein-konto').then(()=>'angenommen?!',e=>e.message)"));
   await ev(`PLAIN.api='${A.base()}/api/user';set.autoUpd=false;saveSet();go('fav')`); await sleep(300); await w.screenshot({ path: SHOTS + '/p1.png' });
   // ---- Verbinden
   await w.click('[data-act=aboadd]'); await sleep(350); await w.screenshot({ path: SHOTS + '/p2.png' }); await w.click('[data-act=plainnew]'); await sleep(350); await w.screenshot({ path: SHOTS + '/p3.png' });

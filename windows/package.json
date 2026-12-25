@@ -30,6 +30,9 @@
       "watchdog.js",
       "sysproxy.js",
       "smoke.js",
+      "sites.js",
+      "anbieter-preload.js",
+      "fenster-preload.js",
       "browser.html",
       "icon.png",
       "app/**"
@@ -46,6 +49,9 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Fox Proxy",
       "runAfterFinish": true
+    },
+    "electronFuses": {
+      "enableCookieEncryption": true
     }
   }
 }

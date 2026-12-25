@@ -16,6 +16,12 @@ body{display:flex;flex-direction:column}
 .prog{height:3px;background:transparent}
 .prog i{display:block;height:100%;width:0;background:#F57C1F;transition:width .2s}
 webview{flex:1;width:100%}
+.take{display:flex;align-items:center;gap:14px;padding:12px 16px;background:#fff;border-top:1px solid #e7e1d9}
+.take p{margin:0;flex:1}
+.take b{font-weight:700}
+.take button{border:0;border-radius:12px;background:#E8640C;color:#fff;font:700 15px "Segoe UI",system-ui,sans-serif;padding:11px 18px;cursor:pointer;white-space:nowrap}
+.take button:disabled{background:#ece6de;color:#6f685f;cursor:default}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -28,9 +34,10 @@ webview{flex:1;width:100%}
 <div class="via" id="via"></div>
 <div class="prog"><i id="pg"></i></div>
 <webview id="wv" allowpopups></webview>
+<div class="take" id="take" hidden><p id="msg">Melde dich an und öffne dann die Seite mit deinen Proxys. Fox Proxy merkt sich nur die Anmeldung, nicht dein Passwort.</p><button id="go" disabled>Noch keine Proxys</button></div>
 <script>
 var q=new URLSearchParams(location.search),wv=document.getElementById('wv'),url=document.getElementById('url'),pg=document.getElementById('pg');
-document.getElementById('via').textContent='Über Proxy '+(q.get('via')||'');
+document.getElementById('via').textContent=q.get('anb')?q.get('anb')+' · direkt verbunden, ohne Proxy':'Über Proxy '+(q.get('via')||'');
 wv.setAttribute('partition',q.get('part'));
 wv.setAttribute('src',q.get('url')||'https://www.google.com/');
 url.value=q.get('url')||'';
@@ -49,6 +56,16 @@ wv.addEventListener('did-start-loading',function(){pg.style.width='30%';});
 wv.addEventListener('did-stop-loading',function(){pg.style.width='100%';setTimeout(function(){pg.style.width='0';},300);});
 wv.addEventListener('did-fail-load',function(e){if(e.errorCode===-3||!e.isMainFrame)return;
   wv.executeJavaScript('document.body.innerHTML='+JSON.stringify('<div style="font:16px Segoe UI,sans-serif;padding:40px;color:#333"><h2>Seite ging nicht auf</h2><p>Über diesen Proxy kam keine Antwort ('+e.errorDescription+').</p></div>')).catch(function(){});});
+if(q.get('anb')&&window.foxLeiste){
+  document.getElementById('take').hidden=false;var msg=document.getElementById('msg'),btn=document.getElementById('go');
+  btn.onclick=function(){btn.disabled=true;foxLeiste.take();};
+  foxLeiste.on(function(d){
+    var gut=d.n-d.mask;btn.disabled=!gut;btn.textContent=gut?(gut===1?'1 Proxy':gut.toLocaleString('de-DE')+' Proxys')+' übernehmen':d.n?'Passwort fehlt noch':'Noch keine Proxys';
+    msg.textContent=d.n?(d.mask?(d.mask===1?'Bei einem':'Bei '+d.mask)+' ist das Passwort verdeckt. Zeig es auf der Seite an oder kopiere es dort, dann erkennt Fox Proxy es.':'Gefunden! Hast du mehrere Listen oder Seiten? Öffne sie nacheinander, Fox Proxy sammelt mit.')
+      :/^https:\/\/accounts\.google\./.test(d.url)?'Google lässt die Anmeldung in Apps oft nicht zu. Nimm dann E-Mail und Passwort. Über „Passwort vergessen“ beim Anbieter bekommst du eins.'
+      :d.login?'Melde dich an und öffne dann die Seite mit deinen Proxys. Fox Proxy merkt sich nur die Anmeldung, nicht dein Passwort.':'Auf dieser Seite sind noch keine Proxys. Öffne die Seite mit deiner Proxy-Liste.';
+  });
+}
 </script>
 </body>
 </html>

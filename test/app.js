@@ -8,7 +8,7 @@ const px = (n, t = 'http', cred = '') => `${t === 'auto' ? '' : t + '://'}${cred
 async function launch(keep) {
   if (!keep) fs.rmSync(UD, { recursive: true, force: true });
   fs.mkdirSync(path.join(WIN, 'app'), { recursive: true });
-  for (const f of ['index.html', 'qrcode.js', 'finder.js']) fs.copyFileSync(path.join(ROOT, f), path.join(WIN, 'app', f));
+  for (const f of ['index.html', 'qrcode.js', 'finder.js', 'anbieter.js']) fs.copyFileSync(path.join(ROOT, f), path.join(WIN, 'app', f));
   const EXE = process.env.FOX_EXE; // fertig gepackte App, sonst Electron aus node_modules
   // Unter Linux gibt es hier keinen Schluesselbund: Speicher ohne echte Verschluesselung, bevor die App ihn das erste Mal liest
   fs.writeFileSync(path.join(WIN, 'app', 'start-test.js'), "const { app, safeStorage } = require('electron'); app.whenReady().then(() => safeStorage.setUsePlainTextEncryption(true)); require('../main.js');\n");
@@ -16,6 +16,7 @@ async function launch(keep) {
   const DIR = EXE ? await app.evaluate(({ app }) => app.getAppPath()) : WIN;
   await app.evaluate(({ Notification }, [dir, C]) => {
     const q = m => process.mainModule.require(m); Object.assign(q(dir + '/core.js').C, C);
+    { const si = q(dir + '/sites.js').S, fs = q('fs'), l = n => fs.readFileSync(dir + '/app/' + n, 'utf8'); si.code = '(function(){' + l('finder.js').replace('local:false', 'local:true') + '\n' + l('anbieter.js') + '})();'; } // Adressen der Testwelt sind lokal
     global.NOTES = []; Notification.prototype.show = function () { global.NOTES.push(this.title + ' | ' + this.body); }; Notification.isSupported = () => true;
     const f = global.fetch; global.fetch = (u, o) => (/raw\.githubusercontent\.com/.test(String(u)) ? f('http://localhost:8200/liste', o) : f(u, o));
   }, [DIR, W.dienste()]);

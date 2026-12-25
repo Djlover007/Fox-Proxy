@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p windows/app
-          cp index.html qrcode.js finder.js windows/app/
+          cp index.html qrcode.js finder.js anbieter.js windows/app/
           sed -i "s#__REPO__#${{ github.repository }}#" windows/app/index.html
           cd windows && node -e "const f='package.json',p=require('./'+f);p.version='1.${{ github.run_number }}.0';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
       - name: Abhängigkeiten installieren
