@@ -632,6 +632,9 @@ public class ProxyPlugin extends Plugin implements ProxyRunner.Ui {
     @Override
     public void load() {
         inst = this;
+        if (Build.VERSION.SDK_INT < 26) {
+            try (java.io.InputStream in = getContext().getResources().openRawResource(R.raw.isrg_root_x1)) { ProxyCore.certs = OldCerts.with(in); } catch (Exception ignored) {}
+        }
         ProxyRunner.I.show(getContext(), this);
         try { sharedText = readShared(getActivity().getIntent()); } catch (Exception ignored) {}
         getActivity().runOnUiThread(this::wipeOld);

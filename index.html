@@ -265,8 +265,11 @@ function plug(name){
   try{return (Capacitor.Plugins&&Capacitor.Plugins[name])||Capacitor.registerPlugin(name);}catch(e){return null;}
 }
 async function fetchT(url,opt,ms){
-  var ctl=new AbortController(),t=setTimeout(function(){ctl.abort();},ms||15000);
-  try{return await fetch(url,Object.assign({signal:ctl.signal},opt||{}));}finally{clearTimeout(t);}
+  var ctl=window.AbortController?new AbortController():null,t; // sehr alte Handys kennen das nicht, dort endet nur das Warten
+  try{
+    return await Promise.race([fetch(url,Object.assign(ctl?{signal:ctl.signal}:{},opt||{})),new Promise(function(ok,no){
+      t=setTimeout(function(){no(new Error('Zeitüberschreitung'));if(ctl)ctl.abort();},ms||15000);})]);
+  }finally{clearTimeout(t);}
 }
 function errText(e){return String((e&&e.message)||e||'Unbekannter Fehler');}
 function mb(b){if(!b)return '';return b<1048576?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toFixed(1).replace('.',',')+' MB';}
@@ -1567,22 +1570,50 @@ function addText(t){
 }
 
 /* ================= App-Update über GitHub ================= */
+/* Zwei Wege gleichzeitig, wer zuerst antwortet, zählt: die kleine Datei am neuesten Release (holt die App selbst, zählt nicht
+   auf das Stundenlimit und geht auch auf alten Handys) und die Schnittstelle von GitHub (60 Abfragen pro Stunde und
+   Internet-Adresse, mit VPN teilt man sich die mit vielen). */
+var GH='https://github.com/',GA='https://api.github.com/repos/';
+function newest(){
+  var win=!!window.FOX_WIN,ext=win?/^[\w.-]+\.exe$/i:/^[\w.-]+\.apk$/i,er=[],bau=0,n=2;
+  function out(v,url,size,notes){
+    return {ver:v,url:url,size:+size||0,done:false,notes:notes.map(function(l){return String(l).replace(/^[\s*•-]+/,'').trim();}).filter(function(l){return l&&!/^(co-authored-by|claude-session)/i.test(l)&&!/^https?:/.test(l);})};
+  }
+  async function datei(){
+    var j=JSON.parse((await P.fetchText({url:GH+REPO+'/releases/latest/download/update-'+(win?'windows':'android')+'.json'})).text),v=parseInt(j.version,10);
+    if(!(v>0)||!ext.test(j.file))throw new Error('Antwort unlesbar');
+    return out(v,GH+REPO+'/releases/download/build-'+v+'/'+j.file,j.size,Array.isArray(j.notes)?j.notes:[]);
+  }
+  async function api(){
+    var r=await fetchT(GA+REPO+'/releases/latest?t='+Date.now(),{headers:{'Accept':'application/vnd.github+json'}},12000); // t: nie eine alte Antwort aus dem Zwischenspeicher
+    if(!r.ok)throw new Error('GitHub '+r.status);
+    var j=await r.json(),m=String(j.tag_name||'').match(/(\d+)\s*$/),v=m?parseInt(m[1],10):0;
+    var a=(j.assets||[]).filter(function(x){return ext.test(x.name)&&(x.state||'uploaded')==='uploaded';})[0];
+    if(!a){bau=v;throw new Error('Datei fehlt noch');}
+    return out(v,a.browser_download_url,a.size,String(j.body||'').split(/\r?\n/));
+  }
+  return new Promise(function(ok,no){
+    [datei,api].forEach(function(f,i){f().then(ok,function(e){er[i]=errText(e).slice(0,60);if(!--n){e=new Error(er.join(', '));e.bau=bau;no(e);}});});
+    setTimeout(function(){no(new Error('Zeitüberschreitung'));},25000);
+  });
+}
 async function checkUpdate(manual){
   var U=plug('Updater');if(!U)return;
   await loadVer();
   if(REPO.indexOf('__')===0){if(manual)toast('Diese Version kennt ihr GitHub-Repository nicht.');return;}
-  if(manual)toast('Suche nach Updates …');
+  if(manual)toast('Suche nach Updates …',25000);
   try{
-    var r=await fetchT('https://api.github.com/repos/'+REPO+'/releases/latest',{headers:{'Accept':'application/vnd.github+json'}},12000);
-    if(!r.ok)throw new Error('GitHub '+r.status);
-    var j=await r.json(),m=String(j.tag_name||'').match(/(\d+)\s*$/),ver=m?parseInt(m[1],10):0;
-    var asset=(j.assets||[]).filter(function(a){return (window.FOX_WIN?/\.exe$/i:/\.apk$/i).test(a.name);})[0];
-    if(!asset)throw new Error('keine APK im Release');
-    if(appVer&&ver>appVer.code){
-      upd={ver:ver,url:asset.browser_download_url,size:asset.size,done:false,notes:String(j.body||'').split(/\r?\n/).map(function(l){return l.replace(/^[\s*•-]+/,'').trim();}).filter(function(l){return l&&!/^(co-authored-by|claude-session)/i.test(l)&&!/^https?:/.test(l);})};
-      updateSheet();
+    var u=await newest();
+    try{localStorage.setItem('fp-upd-t',String(Date.now()));}catch(x){}
+    if(appVer&&u.ver>appVer.code){
+      upd=u;
+      if(manual||!$('#sheet').classList.contains('open')){if(manual)$('#toast').classList.remove('on');updateSheet();}
+      else if(!offen('[data-act="updgo"]'))toast('Version '+u.ver+' ist da. Du findest sie unter Einstellungen › App-Update.',6000); // offenes Blatt nicht wegnehmen
     }else if(manual)toast('Du hast die neueste Version ('+(appVer?appVer.code:'?')+').');
-  }catch(e){if(manual)toast('Update-Prüfung fehlgeschlagen: '+errText(e).slice(0,100));}
+  }catch(e){
+    if(manual)toast(e.bau>(appVer?appVer.code:0)?'Version '+e.bau+' wird gerade noch gebaut. Versuch es in ein paar Minuten nochmal.':
+      'GitHub antwortet gerade nicht. Prüfe dein Internet, schalte ein VPN kurz aus oder versuch es später nochmal. ('+errText(e)+')',8000);
+  }
 }
 function updateSheet(){
   var s=upd.size?' · '+mb(upd.size):'';
@@ -1606,6 +1637,7 @@ async function doUpdate(){
     closeSheet();await U.install();
   }catch(e){var m=errText(e);closeSheet();
     if(/permission/i.test(m))toast('Erlaube Fox Proxy in den Einstellungen „Apps installieren“ und tippe danach nochmal auf App-Update.',6000);
+    else if(/\b(403|429)\b/.test(m))toast('GitHub lässt den Download über deine Internet-Adresse gerade nicht zu. Schalte ein VPN kurz aus oder versuch es später nochmal.',8000);
     else toast('Update fehlgeschlagen: '+m.slice(0,200),6000);}
 }
 
@@ -1794,7 +1826,7 @@ async function boot(){
 boot();
 if(isNative()&&set.autoUpd){
   var lastU=0;try{lastU=Number(localStorage.getItem('fp-upd-t')||0);}catch(e){}
-  if(Date.now()-lastU>6*3600e3){try{localStorage.setItem('fp-upd-t',String(Date.now()));}catch(e){}setTimeout(function(){checkUpdate(false);},3000);}
+  if(Math.abs(Date.now()-lastU)>6*3600e3)setTimeout(function(){checkUpdate(false);},3000); // klappt es nicht, beim nächsten Start gleich nochmal
 }
 </script>
 </body>

@@ -35,7 +35,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Android-Technik in normaler Java-Umgebung
-        run: node test/finder.js && node test/kern.js java
+        run: node test/finder.js && node test/kern.js java && node test/certs.js
       - name: Projekt vorbereiten
         run: |
           mkdir -p www && cp index.html qrcode.js finder.js www/
@@ -51,7 +51,11 @@ jobs:
           (cd android && ./gradlew assembleDebug -q) && cp $O neu.apk
           curl -sSL -o alt9.apk https://github.com/${{ github.repository }}/releases/download/build-9/FoxProxy.apk
           curl -sSL -o alt11.apk https://github.com/${{ github.repository }}/releases/download/build-11/FoxProxy.apk
-          curl -fsSL -o alt12.apk https://github.com/${{ github.repository }}/releases/download/build-12/FoxProxy.apk
+          curl -fsSL -o vor.apk https://github.com/${{ github.repository }}/releases/download/build-13/FoxProxy.apk
+          curl -fsSL -o akt.apk https://github.com/${{ github.repository }}/releases/latest/download/FoxProxy.apk
+          echo "== Signatur des neuesten Release"
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); $BT/aapt2 dump badging akt.apk | head -1; $BT/apksigner verify --print-certs --min-sdk-version 28 akt.apk | tee sig.txt; grep -q "$(cat signing/fingerabdruck.txt)" sig.txt && echo "ok    Release traegt den neuen Schluessel" || echo "FEHLT Release traegt NICHT den neuen Schluessel"
+          $BT/apksigner verify --print-certs --min-sdk-version 23 --max-sdk-version 27 akt.apk; $BT/apksigner lineage --in akt.apk --print-certs | grep -E "Signer|SHA-256|capability|Has" ; rm sig.txt
           # Schlüsselwechsel mit Probe-Schlüsseln, aufgebaut wie das echte Geheimnis (Passwort:Base64)
           KS=android/app/fox-debug.keystore
           baue() { sed -i -E "s/versionCode [0-9]+/versionCode $1/; s/versionName \"[^\"]*\"/versionName \"1.$1\"/" android/app/build.gradle; (cd android && ./gradlew assembleDebug -q); cp $O $2; }
@@ -67,6 +71,9 @@ jobs:
           N="Schluessel einer anderen App" nein FOX_SIGN="$(cat boese.geheim)"; N="abgeschnitten" nein FOX_SIGN="$(head -c 3000 gut.geheim)"; N="nur ein Stueck" nein FOX_SIGN="hallo"; N="falsches Passwort" nein FOX_SIGN="x$(cat gut.geheim)"
           touch aktiv; N="Geheimnis fehlt nach dem Wechsel" nein FOX_SIGN= FOX_AKTIV=$PWD/aktiv; rm aktiv
           cp neu.apk x.apk; FOX_AKTIV=/fehlt bash signing/fox-sign.sh x.apk $KS gut.fp; cmp x.apk neu.apk && echo "ok    Probelauf laesst die APK unveraendert"
+          # Version 5 findet und installiert das neueste echte Release, dabei mit den Zertifikaten fuer alte Handys (sonst nur vor Android 8)
+          J=android/app/src/main/java/de/foxproxy/app/ProxyPlugin.java; grep -c 'SDK_INT < 26' $J; sed -i 's/SDK_INT < 26/SDK_INT < 99/' $J; baue 5 klein.apk
+          mkdir -p probe && javac -nowarn -source 8 -target 8 -encoding UTF-8 -d probe OldCerts.java test/CertProbe.java && $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/d8 --lib $(ls -d $ANDROID_HOME/platforms/android-* | sort -V | tail -1)/android.jar --output certs.jar probe/de/foxproxy/app/*.class && ls -la certs.jar
           rm -f *.geheim *.p12 *.idsig x.apk nein.txt
           ls -la *.apk welt
       - uses: actions/upload-artifact@v4
@@ -74,6 +81,7 @@ jobs:
           name: apks
           path: |
             *.apk
+            certs.jar
             welt
           retention-days: 1
 
@@ -84,7 +92,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur wechsel]') && '[{"name":"a27","api":27,"nur":"wechsel"},{"name":"a28","api":28,"nur":"wechsel"},{"name":"c30","api":30,"nur":"wechsel"},{"name":"a34","api":34,"nur":"wechsel"},{"name":"c35","api":35,"art":"google_apis","nur":"wechsel"}]' ||
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[nur suche]') && '[{"name":"a27","api":27,"nur":"suche,zertifikate"},{"name":"a28","api":28,"nur":"suche,zertifikate"},{"name":"c30","api":30,"nur":"suche,zertifikate"},{"name":"a34","api":34,"nur":"suche,zertifikate"},{"name":"c35","api":35,"art":"google_apis","nur":"suche,zertifikate"}]' ||
+          contains(github.event.head_commit.message, '[nur wechsel]') && '[{"name":"a27","api":27,"nur":"wechsel"},{"name":"a28","api":28,"nur":"wechsel"},{"name":"c30","api":30,"nur":"wechsel"},{"name":"a34","api":34,"nur":"wechsel"},{"name":"c35","api":35,"art":"google_apis","nur":"wechsel"}]' ||
           contains(github.event.head_commit.message, '[nur signatur]') && '[{"name":"a27","api":27,"nur":"signatur"},{"name":"a28","api":28,"nur":"signatur"},{"name":"a34","api":34,"nur":"signatur"},{"name":"c35","api":35,"art":"google_apis","nur":"signatur"}]' ||
           contains(github.event.head_commit.message, '[nur anbieter]') && '[{"name":"a34","api":34,"nur":"konto"},{"name":"a28","api":28,"nur":"konto"},{"name":"c30","api":30,"nur":"konto"},{"name":"c35","api":35,"art":"google_apis","nur":"konto"}]' ||
           contains(github.event.head_commit.message, '[ohne dienst]') && '[{"name":"a34","api":34,"nur":"update,test,anbieter,offline"},{"name":"c34","api":34,"nur":"browser,neustart,konto"},{"name":"a28","api":28,"nur":"update,test,anbieter,konto,neustart"},{"name":"c30","api":30,"nur":"browser,konto"},{"name":"c35","api":35,"art":"google_apis","nur":"browser,neustart,anbieter,konto"}]' ||
@@ -103,6 +112,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Antwort von GitHub auf die Update-Suche (die Test-Rechner teilen sich ihre Adressen)
+        run: "curl -sS -o antwort.txt -D - -H 'Origin: https://localhost' https://api.github.com/repos/${{ github.repository }}/releases/latest | grep -i -E '^HTTP|access-control-allow-origin|x-ratelimit|retry-after' || true; head -c 200 antwort.txt; rm -f antwort.txt; getent ahosts api.github.com | head -4; grep -i github /etc/hosts || true; for h in github.com api.github.com release-assets.githubusercontent.com; do echo; echo -n $h' '; echo | openssl s_client -connect $h:443 -servername $h 2>/dev/null | openssl x509 -noout -issuer -enddate | tr '\\n' ' '; done; echo; echo | openssl s_client -connect release-assets.githubusercontent.com:443 -servername release-assets.githubusercontent.com -showcerts 2>/dev/null | grep -E '^ +[0-9] s:|^ +i:'"
       - name: Auf dem Emulator testen
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -147,7 +158,19 @@ jobs:
           mkdir -p windows/app && cp index.html qrcode.js finder.js anbieter.js windows/app/ && cd windows
           node -e "const f='package.json',p=require('./'+f);p.version='1.800.0';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
           npm install && npm install --no-save playwright-core && npx electron-builder --win dir --x64 --publish never
+      - name: Echtes Update von einer alten Fassung auf das neueste Release
+        if: contains(github.event.head_commit.message, '[nur suche]')
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          D=$(cygpath -m "$PWD"); mkdir -p alt && cd windows && sed -i "s#__REPO__#${{ github.repository }}#" app/index.html
+          node -e "const f='package.json',p=require('./'+f);p.version='1.5.0';p.build.directories.output='../alt';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+          npx electron-builder --win nsis --x64 --publish never > /dev/null && cd ..
+          FOX_SETUP="$D/alt/FoxProxy-Setup.exe" SHOTS="$D/ergebnis" NODE_PATH="$D/windows/node_modules" node test/win-update.js
+          git checkout -q windows/package.json && cp index.html windows/app/
       - name: Selbsttest
+        if: "!contains(github.event.head_commit.message, '[nur suche]')"
         shell: pwsh
         run: |
           $env:FOX_SMOKE = "$env:RUNNER_TEMP\smoke.json"
@@ -157,17 +180,19 @@ jobs:
           if (Test-Path $env:FOX_SMOKE) { Get-Content $env:FOX_SMOKE -Encoding utf8 }
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Absturz und Stromausfall
-        if: always()
+        if: "always() && !contains(github.event.head_commit.message, '[nur suche]')"
         shell: pwsh
         run: ./test/absturz.ps1
       - name: Kern und Oberfläche
         if: always()
         shell: bash
+        env:
+          NUR: ${{ contains(github.event.head_commit.message, '[nur suche]') && 'suche' || '' }}
         run: |
           D=$(cygpath -m "$PWD"); export WELT_DIR="$(cygpath -m "$RUNNER_TEMP")/welt" NODE_PATH="$D/windows/node_modules" SHOTS="$D/ergebnis" MSYS_NO_PATHCONV=1
           export NODE_EXTRA_CA_CERTS=$(node -e "console.log(require('./test/welt.js').ca())")
           export FOX_EXE="$D/windows/dist/win-unpacked/Fox Proxy.exe"
-          node test/kern.js; node test/desktop.js; node test/plain.js; node test/konto.js
+          node test/update.js; if [ -z "$NUR" ]; then node test/kern.js; node test/desktop.js; node test/plain.js; node test/konto.js; fi
       - name: Bilder in den Zweig "test-ergebnis-win" legen
         if: always()
         shell: bash

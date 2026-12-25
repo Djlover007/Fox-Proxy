@@ -139,7 +139,7 @@ public class UpdatePlugin extends Plugin {
                 HttpURLConnection c = null;
                 try {
                     File out = new File(getContext().getCacheDir(), "update.apk");
-                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c = ProxyCore.open(new URL(url));
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(30000);
                     c.setInstanceFollowRedirects(true);
