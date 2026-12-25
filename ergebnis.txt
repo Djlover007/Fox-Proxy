@@ -1,0 +1,64 @@
+Android 14 API 34 WebView 113.0.5672.136
+ok    Neue Version installiert
+
+== Anbieter-Seite mit Anmeldung
+ok    Daten der App bleiben aus der Google-Sicherung heraus  |  flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ]
+  WebView 113
+ok    Anmeldeseite offen, Knopf noch aus  | ["✕","‹","http://10.0.2.2:8500/login","↻","10.0.2.2 · direkt verbunden, ohne Proxy","Anmelden","Anmelden","Login","Beispiel: 1.2.3.4:8080","Melde dich an und öffne dann die Seite mit deinen Proxys. Fox Proxy merkt sich nur die Anmeldung, nicht dein Passwort.","Noch keine Proxys"]
+ok    Tastatur verdeckt den Anmelden-Knopf nicht  | [198.86904907226562,368]
+ok    Angemeldet  | /konto
+ok    Noch keine Proxys auf dieser Seite
+ok    Drei gefunden, obwohl die Passwoerter verdeckt sind  | ["✕","‹","http://10.0.2.2:8500/proxys","↻","10.0.2.2 · direkt verbunden, ohne Proxy","Meine Proxys","Meine Proxys","IP","Port","Login","Passwort","10.0.2.2","8330","pp-isp1","••••••","10.0.2.2","8332","pp-isp1","••••••","10.0.2.2","8333","pp-isp1","••••••","Gefunden! Hast du mehrere Listen oder Seiten? Öffne sie nacheinander, Fox Proxy sammelt mit.","3 Proxys übernehmen"]
+ok    Uebernommen, alle funktionieren  | [[8330,"ispgeheim","ok","2027-01-24"],[8332,"ispgeheim","ok","2027-01-24"],[8333,"ispgeheim","ok","2027-01-24"]]
+ok    Kontopasswort nirgends
+ok    App bleibt dabei bedienbar
+ok    Unsichtbar neu geladen: neuer da, der fehlende geht noch und bleibt  | [[8330,"ispgeheim","ok","2027-01-24"],[8332,"ispgeheim","ok","2027-01-24"],[8333,"ispgeheim","ok","2027-01-24"],[8334,"ispgeheim","ok","2027-01-24"]]
+ok    Proxy-Browser ist dort nicht angemeldet  | [["/konto","","127.0.0.2"],["/login","","127.0.0.2"],["/favicon.ico","","127.0.0.2"],["/login","","127.0.0.2"]]
+ok    Gleich danach: Anbieter-Seite geht direkt, nicht ueber den Proxy  | [["/proxys","","127.0.0.1"],["/login","","127.0.0.1"],["/favicon.ico","","127.0.0.1"],["/login","","127.0.0.1"]]
+ok    Alte WebView: Anmeldung ist nach dem Proxy-Browser weg, klare Meldung  | ["Bitte neu anmelden",false,"Mozilla/5.0 (Linux; Android 14; Android SDK built for x86_64 Build/UE1A.230829.036.A1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36"]
+ok    Neu angemeldet
+ok    Proxy-Browser bricht das unsichtbare Laden ab  | {"neu":0,"weg":0,"err":"Abgebrochen"}
+ok    ... und nichts davon ging ueber den Proxy  | [["/proxys","sid=s2pfj1kmxl74j","127.0.0.1"],["/api/liste","sid=s2pfj1kmxl74j","127.0.0.1"],["/favicon.ico","sid=s2pfj1kmxl74j","127.0.0.1"]]
+  wieder angemeldet: [["/favicon.ico","","127.0.0.1"],["/login","","127.0.0.1"],["/login","","127.0.0.1"],["/konto","sid=s3mwpublx139j","127.0.0.1"]]
+ok    Nach einem Neustart noch angemeldet  | ["","s3mwpublx139j",[["/proxys","sid=s3mwpublx139j","127.0.0.1"],["/api/liste","sid=s3mwpublx139j","127.0.0.1"],["/favicon.ico","sid=s3mwpublx139j","127.0.0.1"]]]
+ok    Verdeckte Passwoerter: Hinweis
+ok    Heruntergeladene Liste gelesen
+ok    ... und uebernommen  | [[8330,"ispgeheim","ok",""],[8334,"ispgeheim","ok",""]]
+ok    Abgemeldet: klare Meldung, nichts geht verloren  | Bitte neu anmelden
+ok    Entfernt
+ok    Neuer Eintrag fuer dieselbe Seite: nicht mehr angemeldet  | [["/","","127.0.0.1"],["/login","","127.0.0.1"],["/favicon.ico","","127.0.0.1"],["/login","","127.0.0.1"]]
+ok    Geschlossen ohne Uebernehmen
+  (137 s)
+
+== App weggewischt oder vom System beendet
+ok    Oberflaeche neu, Test laeuft weiter  | [true,48,120,48]
+ok    Fertig-Mitteilung  | ["4301 Test fertig 120 Proxys gehen, 120 von 120 getestet.","19 AT Translated Set 2 keyboard configured Keyboard layout set to English (US). Tap to change."]
+ok    Prozess beendet  | ["3347",""]
+ok    Ergebnisse trotzdem da  | [false,120,120]
+ok    Danach aufgeraeumt
+ok    Stopp in der Mitteilung  | Test gestoppt.
+ok    Sammeln im Hintergrund  | ["4301 3 gute Proxys gefunden 4 Proxys gehen, 64 von 64 getestet.","19 AT Translated Set 2 keyboard configured Keyboard layout set to English (US). Tap to change."]
+ok    Gefundene sind gemerkt  | [3,3]
+  (38 s)
+
+== Proxy-Browser
+ok    Surfen ueber http: Seite sieht den Proxy  | ["203.0.113.50",["203.0.113.50"]]
+ok    ... und bekommt keine alten Cookies  | [""]
+ok    Surfen ueber http mit Passwort: Seite sieht den Proxy  | ["203.0.113.50",["203.0.113.50"]]
+ok    ... und bekommt keine alten Cookies  | [""]
+ok    Surfen ueber socks5: Seite sieht den Proxy  | ["203.0.113.50",["203.0.113.50"]]
+ok    ... und bekommt keine alten Cookies  | [""]
+ok    Surfen ueber socks5 mit Passwort: Seite sieht den Proxy  | ["203.0.113.50",["203.0.113.50"]]
+ok    ... und bekommt keine alten Cookies  | [""]
+ok    Surfen ueber socks4: Seite sieht den Proxy  | ["203.0.113.50",["203.0.113.50"]]
+ok    ... und bekommt keine alten Cookies  | [""]
+ok    1. Sitzung: nichts von frueher  | alt=nichts cookie=keiner
+ok    2. Sitzung: nichts von frueher  | alt=nichts cookie=keiner
+ok    auch nicht auf einer zweiten Seite  | alt=nichts cookie=keiner
+ok    Eigene Einstellungen der App sind noch da
+ok    WebRTC verraet auf keinem Weg eine Adresse  | {"offen":[],"aus":21,"stun":0,"adressen":[]}
+ok    Proxy-Passwort geht nie an eine Webseite  | [""]
+ok    Nach dem Schliessen geht die App wieder direkt ins Netz
+  (107 s)
+
+alles ok
