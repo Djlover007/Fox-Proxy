@@ -7,3 +7,8 @@ notes.md
 
 windows/dist/
 windows/app/
+
+# Schlüssel gehören nie ins Repo
+*Schluessel*.txt
+*.p12
+*.jks
