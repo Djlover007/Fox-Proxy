@@ -65,6 +65,12 @@ jobs:
           name: Fox Proxy ${{ github.run_number }}
           body_path: notes.md
           files: FoxProxy.apk
+      - name: Datei für die Update-Suche ans Release hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node update-info.js ${{ github.run_number }} FoxProxy.apk update-android.json notes.md
+          gh release upload build-${{ github.run_number }} update-android.json --clobber
 
   windows:
     needs: build
@@ -103,3 +109,11 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           files: windows/dist/FoxProxy-Setup.exe
+      - name: Datei für die Update-Suche ans Release hängen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download build-${{ github.run_number }} -p update-android.json
+          node update-info.js ${{ github.run_number }} windows/dist/FoxProxy-Setup.exe update-windows.json update-android.json
+          gh release upload build-${{ github.run_number }} update-windows.json --clobber

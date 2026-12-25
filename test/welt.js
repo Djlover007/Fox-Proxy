@@ -120,5 +120,5 @@ async function netz(an) {
   st.meAn = st.geoAn = st.traceAn = an;
   if (!an) { st.ls.close(); if (st.ls.closeAllConnections) st.ls.closeAllConnections(); } else { st.ls = httpProxy({ slow: 900 }); await listen(st.ls, P.langsam); }
 }
-module.exports = { listen, httpProxy, socks5, start, netz, stop: () => servers.forEach(s => s.close()), st, P, OWN, EXIT, dienste, ca: () => { cert('gut'); return DIR + '/gut.pem'; }, jks: () => { cert('gut'); const f = DIR + '/ts.jks'; if (!fs.existsSync(f)) execFileSync('keytool', ['-importcert', '-noprompt', '-alias', 'gut', '-file', DIR + '/gut.pem', '-keystore', f, '-storepass', 'changeit'], { stdio: 'ignore' }); return f; } };
+module.exports = { listen, cert, httpProxy, socks5, start, netz, stop: () => servers.forEach(s => s.close()), st, P, OWN, EXIT, dienste, ca: () => { cert('gut'); return DIR + '/gut.pem'; }, jks: () => { cert('gut'); const f = DIR + '/ts.jks'; if (!fs.existsSync(f)) execFileSync('keytool', ['-importcert', '-noprompt', '-alias', 'gut', '-file', DIR + '/gut.pem', '-keystore', f, '-storepass', 'changeit'], { stdio: 'ignore' }); return f; } };
 if (require.main === module) start().then(() => console.log('laeuft', P));
